@@ -1,144 +1,328 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-mode="dark">
 <head>
 <meta charset="utf-8">
 <title>品牌水印 · 离线版</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root{
-    --bg:#f6f6f4; --panel:#fff; --line:#e3e3df; --ink:#1a1a1a; --dim:#7c7c78; --accent:#111;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{
-    margin:0; background:var(--bg); color:var(--ink);
-    font:14px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;
-    display:flex; flex-direction:column;
-  }
-  header{
-    display:flex; align-items:center; gap:12px;
-    padding:12px 18px; background:#fff; border-bottom:1px solid var(--line);
-  }
-  header h1{font-size:15px; margin:0; letter-spacing:.02em; font-weight:600}
-  header .tag{font-size:12px; color:var(--dim)}
-  main{flex:1; display:flex; min-height:0}
-  .left{width:230px; border-right:1px solid var(--line); background:#fff; display:flex; flex-direction:column}
-  .left .hd{padding:10px 12px; font-weight:600; font-size:13px; border-bottom:1px solid var(--line)}
-  .files{flex:1; overflow:auto}
-  .file{padding:8px 12px; font-size:12.5px; cursor:pointer; border-bottom:1px solid #f2f2ef; display:flex; justify-content:space-between; gap:6px}
-  .file:hover{background:#fafaf8}
-  .file.on{background:#111; color:#fff}
-  .file small{color:#9a9a96}
-  .file.on small{color:#bbb}
-  .stage{flex:1; display:flex; flex-direction:column; min-width:0; padding:14px}
-  .canvas-wrap{flex:1; display:flex; align-items:center; justify-content:center; min-height:0;
-    background:
-      linear-gradient(45deg,#ecece8 25%,transparent 25%,transparent 75%,#ecece8 75%),
-      linear-gradient(45deg,#ecece8 25%,transparent 25%,transparent 75%,#ecece8 75%);
-    background-size:18px 18px; background-position:0 0,9px 9px; border:1px solid var(--line)}
-  #preview{max-width:100%; max-height:100%; display:block}
-  .empty{color:#9a9a96; font-size:13px}
-  .status{padding-top:8px; font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .right{width:320px; background:#fff; border-left:1px solid var(--line); overflow:auto; padding:12px 14px 24px}
-  .grp{margin-bottom:14px}
-  .grp>h2{font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:#8a8a86; margin:0 0 8px; font-weight:600}
-  .row{display:flex; align-items:center; gap:8px; margin-bottom:8px}
-  .row label{width:64px; font-size:12.5px; color:#555; flex:none}
-  input[type=text],select{
-    flex:1; min-width:0; padding:5px 7px; border:1px solid var(--line); border-radius:4px;
-    font:inherit; font-size:12.5px; background:#fff; color:var(--ink)
-  }
-  input[type=range]{flex:1; min-width:0}
-  .val{width:44px; text-align:right; font-size:12px; color:#666; font-variant-numeric:tabular-nums}
-  .chk{display:flex; gap:10px; flex-wrap:wrap; font-size:12.5px; color:#555}
-  .chk label{display:flex; align-items:center; gap:4px; width:auto}
-  button{
-    font:inherit; font-size:12.5px; padding:6px 10px; border-radius:4px; cursor:pointer;
-    border:1px solid var(--line); background:#fff; color:var(--ink)
-  }
-  button:hover{background:#f4f4f1}
-  button.primary{background:#111; color:#fff; border-color:#111}
-  button.primary:hover{background:#2a2a2a}
-  .btns{display:flex; gap:6px; flex-wrap:wrap}
-  .logos{display:flex; flex-wrap:wrap; gap:6px}
-  .logo-item{position:relative; border:1px solid var(--line); border-radius:4px; padding:4px 6px; font-size:11.5px; display:flex; align-items:center; gap:6px; background:#fdfdfb}
-  .logo-item img{height:16px; max-width:46px; object-fit:contain}
-  .logo-item button{border:none; padding:0 2px; font-size:14px; line-height:1; color:#bbb; background:none}
-  .logo-item button:hover{color:#c00; background:none}
-  .hint{font-size:11.5px; color:#9a9a96; line-height:1.5; margin-top:6px}
-  .drop{outline:2px dashed transparent; outline-offset:-6px; transition:outline-color .15s}
-  .drop.hot{outline-color:#111}
-  .est{font-size:12.5px; color:#444; background:#f7f7f4; border:1px solid var(--line); border-radius:4px; padding:7px 9px; margin-top:6px}
-  .est b{font-variant-numeric:tabular-nums}
+/* ============================== CSS 变量 / 主题 ============================== */
+:root{
+  /* dark mode default */
+  --bg:#181818; --panel:#232323; --panel2:#2a2a2a; --card:#2d2d2d;
+  --line:#333; --ink:#e8e8e8; --muted:#888; --dim:#555;
+  --accent:#a0a0a0; --accent-ink:#1a1a1a;
+  --sel-bg:#3a3a3a; --sel-ink:#fff;
+  --inp-bg:#202020; --inp-border:#383838;
+  --btn-bg:#2d2d2d; --btn-hover:#383838;
+  --prim-bg:#d0d0d0; --prim-ink:#1a1a1a; --prim-hover:#e8e8e8;
+  --shadow-col:rgba(0,0,0,.55);
+  --checker1:#2a2a2a; --checker2:#222;
+}
+[data-mode="light"]{
+  --bg:#f4f4f1; --panel:#fff; --panel2:#f9f9f7; --card:#fafaf8;
+  --line:#e0e0da; --ink:#1a1a1a; --muted:#888; --dim:#aaa;
+  --accent:#1a1a1a; --accent-ink:#fff;
+  --sel-bg:#111; --sel-ink:#fff;
+  --inp-bg:#fff; --inp-border:#d8d8d2;
+  --btn-bg:#fff; --btn-hover:#f4f4f1;
+  --prim-bg:#111; --prim-ink:#fff; --prim-hover:#333;
+  --shadow-col:rgba(0,0,0,.18);
+  --checker1:#e8e8e3; --checker2:#f0f0eb;
+}
+/* ============================== 基础 ============================== */
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%; overflow:hidden}
+body{
+  background:var(--bg); color:var(--ink);
+  font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;
+  display:flex; flex-direction:column; transition:background .15s,color .15s;
+}
+/* ============================== 顶栏 ============================== */
+header{
+  display:flex; align-items:center; gap:10px; height:46px;
+  padding:0 16px; background:var(--panel); border-bottom:1px solid var(--line);
+  flex:none; user-select:none;
+}
+header h1{font-size:14px; font-weight:600; letter-spacing:.03em; color:var(--ink)}
+header .tag{font-size:11px; color:var(--muted); margin-left:2px}
+header .spacer{flex:1}
+#btnThemeToggle{
+  display:flex; align-items:center; gap:5px;
+  background:var(--btn-bg); border:1px solid var(--line); border-radius:5px;
+  color:var(--muted); cursor:pointer; font:inherit; font-size:11px;
+  padding:4px 9px; transition:background .1s, color .1s;
+}
+#btnThemeToggle:hover{background:var(--btn-hover); color:var(--ink)}
+/* ============================== 主布局 ============================== */
+main{flex:1; display:flex; min-height:0; overflow:hidden}
+/* ============================== 左栏：照片列表 ============================== */
+.left{
+  width:210px; flex:none; border-right:1px solid var(--line);
+  background:var(--panel); display:flex; flex-direction:column;
+}
+.left .hd{
+  padding:9px 12px; font-size:11px; font-weight:600;
+  letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
+  border-bottom:1px solid var(--line); flex:none;
+}
+.files{flex:1; overflow:auto; overflow-x:hidden}
+.file{
+  padding:7px 12px; font-size:12px; cursor:pointer;
+  border-bottom:1px solid var(--line); display:flex;
+  flex-direction:column; gap:1px; position:relative;
+}
+.file:hover{background:var(--panel2)}
+.file.on{background:var(--sel-bg); color:var(--sel-ink)}
+.file .fn{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:500}
+.file .sub{font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.file.on .sub{color:var(--dim)}
+.file .del{
+  position:absolute; right:6px; top:50%; transform:translateY(-50%);
+  display:none; cursor:pointer; color:var(--muted); font-size:14px;
+  line-height:1; background:none; border:none; padding:2px 4px;
+}
+.file:hover .del{display:block}
+.file .del:hover{color:#e05050}
+.left .foot{
+  flex:none; padding:7px 8px; border-top:1px solid var(--line);
+  display:flex; gap:6px; flex-wrap:wrap;
+}
+/* ============================== 中栏：预览 ============================== */
+.stage{
+  flex:1; min-width:0; display:flex; flex-direction:column; gap:0;
+  padding:12px; background:var(--bg);
+}
+.canvas-wrap{
+  flex:1; display:flex; align-items:center; justify-content:center;
+  min-height:0; border:1px solid var(--line); border-radius:6px; overflow:hidden;
+  background:
+    linear-gradient(45deg, var(--checker1) 25%, transparent 25%, transparent 75%, var(--checker1) 75%),
+    linear-gradient(45deg, var(--checker1) 25%, transparent 25%, transparent 75%, var(--checker1) 75%);
+  background-size:16px 16px; background-position:0 0, 8px 8px;
+  background-color:var(--checker2);
+}
+#preview{max-width:100%; max-height:100%; display:block}
+.empty-state{
+  display:flex; flex-direction:column; align-items:center; gap:10px;
+  color:var(--dim); pointer-events:none; user-select:none;
+}
+.empty-state[hidden]{display:none}
+.empty-state svg{opacity:.35}
+.empty-state p{font-size:12px}
+.statusbar{
+  flex:none; padding:5px 2px 0; font-size:11px; color:var(--muted);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+/* ============================== 右栏：控制面板 ============================== */
+.right{
+  width:280px; flex:none; border-left:1px solid var(--line);
+  background:var(--panel); overflow:auto; padding:0 0 32px;
+}
+/* ============================== 控制面板分组 ============================== */
+.grp{border-bottom:1px solid var(--line)}
+.grp > .grp-hd{
+  padding:9px 14px; font-size:10px; font-weight:600;
+  letter-spacing:.10em; text-transform:uppercase; color:var(--muted);
+  display:flex; align-items:center; justify-content:space-between; cursor:pointer;
+}
+.grp > .grp-hd:hover{color:var(--ink)}
+.grp-body{padding:4px 14px 10px}
+.row{display:flex; align-items:center; gap:6px; margin-bottom:7px}
+.row:last-child{margin-bottom:0}
+.row label{width:40px; font-size:11px; color:var(--muted); flex:none}
+/* ============================== 输入控件 ============================== */
+input[type=text], select{
+  flex:1; min-width:0; padding:4px 7px;
+  border:1px solid var(--inp-border); border-radius:4px;
+  font:inherit; font-size:11.5px; background:var(--inp-bg); color:var(--ink);
+  outline:none; transition:border-color .1s;
+}
+input[type=text]:focus, select:focus{border-color:var(--accent)}
+input[type=range]{flex:1; min-width:0; accent-color:var(--accent); cursor:pointer}
+.val{width:36px; text-align:right; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; flex:none}
+/* ============================== 主题选择条 ============================== */
+.seg-bar{
+  display:flex; border:1px solid var(--inp-border); border-radius:5px;
+  overflow:hidden; width:100%; margin-bottom:8px;
+}
+.seg-bar button{
+  flex:1; padding:4px 2px; font:inherit; font-size:11px; cursor:pointer;
+  border:none; border-right:1px solid var(--inp-border);
+  background:var(--inp-bg); color:var(--muted);
+  transition:background .1s, color .1s;
+}
+.seg-bar button:last-child{border-right:none}
+.seg-bar button.on{background:var(--sel-bg); color:var(--sel-ink); font-weight:600}
+.seg-bar button:hover:not(.on){background:var(--btn-hover); color:var(--ink)}
+/* ============================== 切换 pills ============================== */
+.pills{display:flex; gap:5px; flex-wrap:wrap}
+.pills label{
+  display:flex; align-items:center; gap:3px;
+  padding:3px 7px; border:1px solid var(--inp-border); border-radius:12px;
+  font-size:11px; color:var(--muted); cursor:pointer; user-select:none;
+  transition:background .1s, color .1s, border-color .1s;
+}
+.pills label:has(input:checked){
+  background:var(--sel-bg); color:var(--sel-ink); border-color:var(--sel-bg);
+}
+.pills input{display:none}
+/* ============================== 按钮 ============================== */
+button{
+  font:inherit; font-size:11.5px; padding:5px 10px; border-radius:5px;
+  cursor:pointer; border:1px solid var(--line);
+  background:var(--btn-bg); color:var(--ink);
+  transition:background .1s, color .1s;
+}
+button:hover{background:var(--btn-hover)}
+button.prim{background:var(--prim-bg); color:var(--prim-ink); border-color:var(--prim-bg); font-weight:600}
+button.prim:hover{background:var(--prim-hover)}
+button.sm{font-size:11px; padding:3px 8px}
+.btns{display:flex; gap:6px; flex-wrap:wrap; padding-top:4px}
+/* ============================== Logo列表 ============================== */
+.logos{display:flex; flex-wrap:wrap; gap:5px}
+.logo-item{
+  position:relative; border:1px solid var(--line); border-radius:4px;
+  padding:3px 6px; font-size:10.5px; display:flex; align-items:center;
+  gap:5px; background:var(--card);
+}
+.logo-item img{height:14px; max-width:42px; object-fit:contain}
+.logo-item .ldel{
+  border:none; padding:0 2px; font-size:13px; line-height:1;
+  color:var(--dim); background:none; cursor:pointer;
+}
+.logo-item .ldel:hover{color:#e05050; background:none}
+.hint{font-size:10.5px; color:var(--muted); line-height:1.5; margin-top:5px}
+/* ============================== 预估大小 ============================== */
+.est{
+  font-size:11px; color:var(--muted); background:var(--card);
+  border:1px solid var(--line); border-radius:4px;
+  padding:5px 8px; margin:6px 0;
+}
+.est b{font-variant-numeric:tabular-nums; color:var(--ink)}
+/* ============================== 拖拽热区 ============================== */
+.drop{outline:2px dashed transparent; outline-offset:-4px; transition:outline-color .15s}
+.drop.hot{outline-color:var(--accent)}
+/* ============================== 滚动条 ============================== */
+::-webkit-scrollbar{width:5px; height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--dim); border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--muted)}
 </style>
 </head>
 <body>
+
+<!-- ============================== 顶栏 ============================== -->
 <header>
   <h1>品牌水印</h1>
   <span class="tag">离线 · 不上传 · 读 EXIF 自动匹配品牌</span>
+  <div class="spacer"></div>
+  <button id="btnThemeToggle">🌙 深色</button>
 </header>
 
 <main>
-  <div class="left">
-    <div class="hd">照片</div>
-    <div class="files" id="files"></div>
-    <div style="padding:8px; border-top:1px solid var(--line); display:flex; gap:6px; flex-wrap:wrap">
-      <button id="btnAdd">添加照片</button>
-      <button id="btnClear">清空</button>
-      <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/tiff" multiple hidden>
-    </div>
+<!-- ============================== 左栏 ============================== -->
+<div class="left">
+  <div class="hd">照片队列</div>
+  <div class="files" id="files"></div>
+  <div class="foot">
+    <button id="btnAdd" class="sm">＋ 添加</button>
+    <button id="btnClear" class="sm">清空</button>
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/tiff" multiple hidden>
   </div>
+</div>
 
-  <div class="stage drop" id="stage">
-    <div class="canvas-wrap" id="wrap">
-      <div class="empty" id="empty">把照片拖到这里，或点左下「添加照片」</div>
-      <canvas id="preview" hidden></canvas>
+<!-- ============================== 中栏 ============================== -->
+<div class="stage drop" id="stage">
+  <div class="canvas-wrap" id="wrap">
+    <div class="empty-state" id="empty">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <path d="M3 15l5-5 4 4 3-3 6 6"/>
+        <circle cx="8.5" cy="8.5" r="1.5"/>
+      </svg>
+      <p>把照片拖到这里，或点左下「添加」</p>
     </div>
-    <div class="status" id="status">支持 JPEG / PNG / WebP，全部在本机处理</div>
+    <canvas id="preview" hidden></canvas>
   </div>
+  <div class="statusbar" id="status">支持 JPEG / PNG / WebP，全部在本机处理，不上传任何数据</div>
+</div>
 
-  <div class="right">
-    <div class="grp">
-      <h2>品牌 / 机型</h2>
+<!-- ============================== 右栏 ============================== -->
+<div class="right">
+
+  <!-- 品牌/机型 -->
+  <div class="grp">
+    <div class="grp-hd">品牌 / 机型</div>
+    <div class="grp-body">
       <div class="row"><label>品牌</label><select id="brand" autocomplete="off"></select></div>
       <div class="row"><label>机型</label><input type="text" id="model" list="modelList" autocomplete="off" placeholder="自动读取"><datalist id="modelList"></datalist></div>
       <div class="row"><label>镜头</label><input type="text" id="lens" autocomplete="off" placeholder="自动读取"></div>
-      <div class="row"><label>参数</label><input type="text" id="tpl" autocomplete="off" value="{focal} · {aperture} · {shutter} · {iso}"></div>
-      <div class="chk">
+      <div class="row"><label>参数模板</label></div>
+      <div class="row"><input type="text" id="tpl" autocomplete="off" value="{focal} · {aperture} · {shutter} · {iso}" style="margin-left:0"></div>
+      <div class="pills" style="margin-top:4px">
         <label><input type="checkbox" id="cLens" checked>镜头</label>
         <label><input type="checkbox" id="cMeta" checked>参数</label>
         <label><input type="checkbox" id="cDate" checked>日期</label>
-        <label><input type="checkbox" id="cBrand" checked>标识</label>
+        <label><input type="checkbox" id="cBrand" checked>品牌标</label>
       </div>
     </div>
+  </div>
 
-    <div class="grp">
-      <h2>版式</h2>
+  <!-- 主题 -->
+  <div class="grp">
+    <div class="grp-hd">主题 / 配色</div>
+    <div class="grp-body">
+      <div class="seg-bar" id="themeBar">
+        <button data-th="classic" class="on">经典白</button>
+        <button data-th="dark">深色</button>
+        <button data-th="warm">暖棕</button>
+        <button data-th="slate">冷灰</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 版式 -->
+  <div class="grp">
+    <div class="grp-hd">版式</div>
+    <div class="grp-body">
       <div class="row"><label>白边</label><input type="range" id="border" min="5" max="100" value="35"><span class="val" id="vBorder">3.5%</span></div>
       <div class="row"><label>字号</label><input type="range" id="scale" min="50" max="200" value="100"><span class="val" id="vScale">100%</span></div>
       <div class="row"><label>标识</label><input type="range" id="seal" min="60" max="260" value="150"><span class="val" id="vSeal">150%</span></div>
+      <div class="row"><label>圆角</label><input type="range" id="radius" min="0" max="25" value="0"><span class="val" id="vRadius">0%</span></div>
+      <div class="row"><label>阴影</label><input type="range" id="shadow" min="0" max="100" value="0"><span class="val" id="vShadow">0%</span></div>
+      <div class="pills" style="margin-top:4px">
+        <label><input type="checkbox" id="cDivider">分割线</label>
+      </div>
     </div>
+  </div>
 
-    <div class="grp">
-      <h2>输出</h2>
+  <!-- 输出 -->
+  <div class="grp">
+    <div class="grp-hd">输出</div>
+    <div class="grp-body">
       <div class="row"><label>质量</label><input type="range" id="quality" min="60" max="100" value="92"><span class="val" id="vQuality">92</span></div>
       <div class="est" id="est">预计大小：—</div>
-      <div class="btns" style="margin-top:8px">
-        <button class="primary" id="btnExportOne">导出当前</button>
+      <div class="btns">
+        <button class="prim" id="btnExportOne">导出当前</button>
         <button id="btnExportAll">导出全部</button>
       </div>
     </div>
+  </div>
 
-    <div class="grp">
-      <h2>品牌标识</h2>
+  <!-- 品牌标志 -->
+  <div class="grp">
+    <div class="grp-hd">品牌标志</div>
+    <div class="grp-body">
       <div class="logos" id="logoList"></div>
       <div class="btns" style="margin-top:8px">
-        <button id="btnLogo">导入标志…</button>
+        <button class="sm" id="btnLogo">导入标志…</button>
         <input type="file" id="logoInput" accept="image/*,.svg" hidden>
       </div>
-      <div class="hint">SVG / PNG 都行，透明底最好。导入时选择对应品牌，之后按 EXIF 自动调用；没有标志时自动用文字字标。</div>
+      <div class="hint">SVG / PNG 均支持，透明底最佳。导入后选择对应品牌，之后按 EXIF 自动调用；无标志时显示文字字标。</div>
     </div>
   </div>
+
+</div><!-- /right -->
 </main>
 
 <script>
@@ -161,35 +345,54 @@ const BRANDS = {
   unknown:{name:"",mark:"",track:0,style:"sans"}
 };
 
+/* 与 core.py BRAND_KEYS 保持同步 */
 const BRAND_KEYS = [
-  ["nikon",["NIKON"]],["sony",["SONY","ILCE","ILME","ILCA"]],["canon",["CANON"]],
-  ["fujifilm",["FUJI"]],["panasonic",["PANASONIC","LUMIX","DC-"]],
-  ["om",["OLYMPUS","OM DIGITAL","OM SYSTEM"]],["leica",["LEICA"]],["pentax",["PENTAX"]],
-  ["ricoh",["RICOH","GR III","GR IV"]],["hasselblad",["HASSELBLAD"]],["dji",["DJI"]],
-  ["sigma",["SIGMA"]],["apple",["APPLE","IPHONE"]],["google",["GOOGLE","PIXEL"]]
+  ["nikon",["NIKON"]],
+  ["sony",["SONY","ILCE","ILME","ILCA","ZV-E","ZV-1"]],
+  ["canon",["CANON"]],
+  ["fujifilm",["FUJI"]],
+  ["panasonic",["PANASONIC","LUMIX","DC-"]],
+  ["om",["OLYMPUS","OM DIGITAL","OM SYSTEM"]],
+  ["leica",["LEICA"]],
+  ["pentax",["PENTAX"]],
+  ["ricoh",["RICOH","GR III","GR IV"]],
+  ["hasselblad",["HASSELBLAD"]],
+  ["dji",["DJI"]],
+  ["sigma",["SIGMA"]],
+  ["apple",["APPLE","IPHONE"]],
+  ["google",["GOOGLE","PIXEL"]]
 ];
 
+/* 与 core.py COMMON_MODELS 保持同步 */
 const COMMON_MODELS = {
-  nikon:["Z6III","Z6II","Z6","Z7II","Z7","Z8","Z9","Z5II","Z5","Z50II","Z50","Zf","Zfc","D850","D780","D750","D500"],
-  sony:["α7C II","α7C","α7 IV","α7R V","α7S III","α1","α9 III","α6700","α6600","ZV-E1","FX3","FX30"],
-  canon:["EOS R5","EOS R5 Mark II","EOS R6","EOS R6 Mark II","EOS R8","EOS R50","EOS R3","EOS 5D Mark IV"],
-  fujifilm:["X-T5","X-T4","X-H2","X-H2S","X100VI","X100V","X-S20","X-Pro3","GFX100 II","GFX50S II"],
-  panasonic:["S5 II","S5","S1R","GH7","GH6","G9 II"],
-  om:["OM-1","OM-1 Mark II","OM-5","E-M1 Mark III"],
-  leica:["Q3","M11","SL3","Q2"],
+  nikon:["Z6III","Z6II","Z6","Z7III","Z7II","Z7","Z8","Z9","Z5II","Z5","Z50II","Z50","Zf","Zfc","D850","D780","D750","D500"],
+  sony:["α7C II","α7C","α7 IV","α7 V","α7R V","α7S III","α1","α9 III","α6700","α6600","ZV-E1 II","ZV-E1","ZV-E10","α7CR","FX3","FX30"],
+  canon:["EOS R5","EOS R5 Mark II","EOS R6","EOS R6 Mark II","EOS R7","EOS R8","EOS R10","EOS R50","EOS R3","EOS 5D Mark IV"],
+  fujifilm:["X-T5","X-T4","X-H2","X-H2S","X100VI","X100V","X-S20","X-S10","X-Pro3","X-M5","X-T50","GFX100 II","GFX100S II","GFX50S II"],
+  panasonic:["S5 IIX","S5 II","S5","S1R","S9","GH7","GH6","G9 II"],
+  om:["OM-1 Mark II","OM-1","OM-5","E-M1 Mark III","E-M5 Mark III"],
+  leica:["Q3","Q3 43","M11","M11-P","SL3","Q2"],
   pentax:["K-3 Mark III","K-1 Mark II","K70"],
-  ricoh:["GR III","GR IIIx","GR IV"],
-  hasselblad:["X2D 100C","907X"],
-  dji:["Mavic 3","Air 3"],
-  sigma:["fp L","fp"],
-  apple:["iPhone 16 Pro","iPhone 15 Pro","iPhone 15"],
-  google:["Pixel 9 Pro","Pixel 8 Pro"]
+  ricoh:["GR IIIx","GR III","GR IV"],
+  hasselblad:["X2D 100C","907X","X1D II 50C"],
+  dji:["Mavic 3 Pro","Mavic 3","Air 3S","Air 3","Mini 4 Pro"],
+  sigma:["fp L","fp","sd Quattro H"],
+  apple:["iPhone 16 Pro Max","iPhone 16 Pro","iPhone 15 Pro","iPhone 15","iPhone 14 Pro"],
+  google:["Pixel 9 Pro Fold","Pixel 9 Pro","Pixel 9","Pixel 8 Pro","Pixel 8"]
 };
 
 /* 内置标志：构建时注入为 data URI */
-const BUILTIN_LOGOS = __LOGOS__;   /* { brand: {uri, seal:true|false, aspect:number} } */
+const BUILTIN_LOGOS = __LOGOS__;
 
-/* ============================== EXIF ============================== */
+/* ============================== 主题配色（同步 core.py THEMES） ============================== */
+const THEMES = {
+  classic:{bg:"#ffffff", ink:"#141414", sub:"#575757", meta:"#8f8f8f", divider:"#d0d0d0"},
+  dark:   {bg:"#1a1a1a", ink:"#e0e0e0", sub:"#a0a0a0", meta:"#666666", divider:"#444444"},
+  warm:   {bg:"#f5f0e8", ink:"#2c1f0e", sub:"#6b5033", meta:"#9a7a52", divider:"#c8b89a"},
+  slate:  {bg:"#1e2228", ink:"#d0d8e8", sub:"#8090a8", meta:"#546070", divider:"#394050"}
+};
+
+/* ============================== EXIF 解析 ============================== */
 function parseTiff(dv, tiffStart){
   const le = dv.getUint16(tiffStart) === 0x4949;
   const u16 = o => dv.getUint16(o, le);
@@ -218,28 +421,25 @@ function parseTiff(dv, tiffStart){
         return s.trim();
       };
       const readShort = () => u16(valOff);
-      const readLong = () => u32(valOff);
-      const readRational = () => {
-        const num = u32(valOff), den = u32(valOff + 4);
-        return den ? num / den : 0;
-      };
-      if (tag === 0x010F) into.make = readAscii();
-      else if (tag === 0x0110) into.model = readAscii();
+      const readLong  = () => u32(valOff);
+      const readRational = () => { const n = u32(valOff), d = u32(valOff+4); return d ? n/d : 0; };
+      if      (tag === 0x010F) into.make        = readAscii();
+      else if (tag === 0x0110) into.model       = readAscii();
       else if (tag === 0x0112) into.orientation = readShort();
-      else if (tag === 0x0132) into.dateAlt = readAscii();
-      else if (tag === 0x8769) into._exifIfd = readLong();
-      else if (tag === 0x9003) into.date = readAscii();
-      else if (tag === 0x8827) into.iso = readShort();
-      else if (tag === 0x829A) into.exposure = readRational();
-      else if (tag === 0x829D) into.fnumber = readRational();
-      else if (tag === 0x920A) into.focal = readRational();
-      else if (tag === 0xA405) into.focal35 = readShort();
-      else if (tag === 0xA434) into.lens = readAscii();
+      else if (tag === 0x0132) into.dateAlt     = readAscii();
+      else if (tag === 0x8769) into._exifIfd    = readLong();
+      else if (tag === 0x9003) into.date        = readAscii();
+      else if (tag === 0x8827) into.iso         = readShort();
+      else if (tag === 0x829A) into.exposure    = readRational();
+      else if (tag === 0x829D) into.fnumber     = readRational();
+      else if (tag === 0x920A) into.focal       = readRational();
+      else if (tag === 0xA405) into.focal35     = readShort();
+      else if (tag === 0xA434) into.lens        = readAscii();
     }
   }
 
   readIFD(u32(tiffStart + 4), out);
-  if (out._exifIfd) {
+  if (out._exifIfd){
     const sub = {};
     readIFD(out._exifIfd, sub);
     Object.assign(out, sub, {make: out.make, model: out.model, _exifIfd: out._exifIfd});
@@ -279,7 +479,7 @@ function readExif(buf){
   return null;
 }
 
-/* ============================== 机型归一化 ============================== */
+/* ============================== 机型归一化（同步 core.py） ============================== */
 const ROMAN = {2:"II",3:"III",4:"IV",5:"V",6:"VI",7:"VII"};
 const roman = n => ROMAN[n] || String(n);
 
@@ -288,11 +488,15 @@ function normModel(brand, raw){
   if (!m) return "";
   if (brand === "nikon"){
     m = m.replace(/^nikon( corporation)?\s*/i, "");
-    m = m.replace(/^(Z\s*\d+)_(\d)$/i, (_,a,b)=>a.replace(/\s+/g,"") + roman(+b));
+    m = m.replace(/^(Z\s*\d+)_(\d)$/i, (_,a,b) => a.replace(/\s+/g,"") + roman(+b));
+    // Zf: "Z f" -> "Zf"
+    m = m.replace(/^Z\s+f$/i, "Zf");
     return m.trim();
   }
   if (brand === "sony"){
     m = m.replace(/^(ILCE|ILME|ILCA)-/i, "").trim();
+    // ZV-E series keep as-is
+    if (/^ZV-/i.test(m)) return m;
     const mo = /^(\d+)([A-Z]*)(?:M(\d))?$/.exec(m);
     if (mo) return "α" + mo[1] + mo[2] + (mo[3] ? " " + roman(+mo[3]) : "");
     return m;
@@ -306,7 +510,7 @@ function normModel(brand, raw){
   if (brand === "fujifilm") return m.replace(/^fujifilm\s*/i, "").trim();
   if (brand === "panasonic"){
     m = m.replace(/^DC-/i, "").trim();
-    m = m.replace(/M(\d)$/i, (_, n) => " " + roman(+n));
+    m = m.replace(/M(\d)([A-Z]*)$/i, (_, n, sfx) => " " + roman(+n) + sfx.toUpperCase());
     return m.trim();
   }
   if (brand === "om"){
@@ -357,30 +561,51 @@ function metaFromExif(ex, fallbackName){
 /* ============================== 状态 ============================== */
 const state = {
   files: [], cur: -1, meta: null, bitmap: null, exif: null,
-  opts: {border:0.035, scale:1, seal:1.5, template:"{focal} · {aperture} · {shutter} · {iso}",
-         showLens:true, showMeta:true, showDate:true, showBrand:true, quality:92},
-  modelOverride: "", lensOverride: "",
-  logos: JSON.parse(localStorage.getItem("bw_logos") || "{}")   // brand -> {uri, seal}
+  opts:{
+    border:0.035, scale:1, seal:1.5,
+    template:"{focal} · {aperture} · {shutter} · {iso}",
+    showLens:true, showMeta:true, showDate:true, showBrand:true, quality:92,
+    theme:"classic", radius:0, shadow:0, divider:false
+  },
+  modelOverride:"", lensOverride:"",
+  logos: JSON.parse(localStorage.getItem("bw_logos") || "{}")
 };
 
-/* ============================== 渲染 ============================== */
+/* ============================== 渲染工具 ============================== */
 const measureCtx = document.createElement("canvas").getContext("2d");
 
 function fontOf(kind, size, style){
-  const fam = style === "serif" ? '"Times New Roman", Georgia, serif' : '"Segoe UI", Arial, "Microsoft YaHei UI", sans-serif';
+  const fam = style === "serif"
+    ? '"Times New Roman", Georgia, serif'
+    : '"Segoe UI", Arial, "Microsoft YaHei UI", sans-serif';
   return `${kind === "bold" ? 700 : 400} ${size}px ${fam}`;
 }
 
 function measure(s, font){
   measureCtx.font = font;
   const m = measureCtx.measureText(s);
-  return {w:m.width, a:m.actualBoundingBoxAscent || 0, d:m.actualBoundingBoxDescent || 0};
+  return {w:m.width, a:m.actualBoundingBoxAscent||0, d:m.actualBoundingBoxDescent||0};
 }
 
 function drawTracked(ctx, s, x, y, track){
-  if (!track || s.length < 2) { ctx.fillText(s, x, y); return; }
+  if (!track || s.length < 2){ ctx.fillText(s, x, y); return; }
   let cx = x;
   for (const ch of s){ ctx.fillText(ch, cx, y); cx += ctx.measureText(ch).width + track; }
+}
+
+/* 圆角矩形裁剪路径 */
+function roundedClipPath(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
 }
 
 async function logoFor(brand){
@@ -397,6 +622,9 @@ async function render(bitmap, meta, opts, logo){
   const W = bitmap.width, H = bitmap.height, short = Math.min(W, H);
   const margin = Math.max(6, Math.round(short * opts.border));
   const b = BRANDS[meta.brand] || BRANDS.unknown;
+  const pal = THEMES[opts.theme] || THEMES.classic;
+  const radius = Math.round(short * opts.radius);        // px
+  const shadowStr = opts.shadow;                          // 0-1
 
   const model = opts.modelOverride || normModel(meta.brand, meta.rawModel) || meta.rawModel || "未知";
   const title = (b.name && model.toLowerCase().startsWith(b.name.toLowerCase()))
@@ -411,13 +639,13 @@ async function render(bitmap, meta, opts, logo){
 
   let ts = Math.max(10, Math.round(short * 0.021 * opts.scale));
   let f1, f2, f3, m1, m2, m3, leftW, markFont, markW;
-  for (;;){
+  for(;;){
     f1 = fontOf("bold", ts, "sans");
     f2 = fontOf("reg", Math.max(8, Math.round(ts * 0.62)), "sans");
     f3 = fontOf("reg", Math.max(8, Math.round(ts * 0.55)), "sans");
     m1 = measure(title, f1);
     m2 = lensline ? measure(lensline, f2) : {w:0,a:0,d:0};
-    m3 = metaline ? measure(metaline, f3) : {w:0,a:0,d:0};
+    m3 = metaline  ? measure(metaline, f3) : {w:0,a:0,d:0};
     leftW = Math.max(m1.w, m2.w, m3.w);
     markFont = fontOf("bold", Math.max(10, Math.round(ts * 1.12)), b.style);
     markW = b.mark ? measure(b.mark, markFont).w + b.track * ts * (b.mark.length - 1) : 0;
@@ -426,47 +654,97 @@ async function render(bitmap, meta, opts, logo){
     ts = Math.round(ts * 0.94);
   }
 
-  const h1 = m1.a + m1.d, h2 = lensline ? m2.a + m2.d : 0, h3 = metaline ? m3.a + m3.d : 0;
+  const h1 = m1.a + m1.d, h2 = lensline ? m2.a+m2.d : 0, h3 = metaline ? m3.a+m3.d : 0;
   const gap = Math.round(ts * 0.5);
-  const blockH = h1 + (lensline ? gap + h2 : 0) + (metaline ? gap + h3 : 0);
-
+  const blockH = h1 + (lensline ? gap+h2 : 0) + (metaline ? gap+h3 : 0);
   const padTop = Math.round(margin * 0.95), padBottom = Math.round(margin * 1.15);
+
   let logoH = 0, logoW = 0;
   if (logo){
     logoH = Math.round(blockH * (logo.seal ? opts.seal : opts.seal * 0.35));
-    logoW = Math.round(logo.img.width * logoH / logo.img.height);
+    logoW  = Math.round(logo.img.width * logoH / logo.img.height);
+    // 限宽：不超过图宽 35%
+    const maxLW = Math.round(W * 0.35);
+    if (logoW > maxLW){ logoH = Math.round(logoH * maxLW / logoW); logoW = maxLW; }
   }
   const innerH = Math.max(blockH, logoH);
   const band = padTop + innerH + padBottom;
 
+  const cW = W + margin * 2;
+  const cH = H + margin + band;
   const canvas = document.createElement("canvas");
-  canvas.width = W + margin * 2;
-  canvas.height = H + margin + band;
+  canvas.width = cW; canvas.height = cH;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, margin, margin);
 
+  // 底色
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, cW, cH);
+
+  // 阴影（照片下方）
+  if (shadowStr > 0){
+    const blur = Math.round(Math.min(W,H) * 0.03 * shadowStr);
+    const alpha = 0.55 * shadowStr;
+    ctx.save();
+    ctx.shadowColor = `rgba(0,0,0,${alpha})`;
+    ctx.shadowBlur  = blur;
+    ctx.shadowOffsetY = Math.round(blur * 0.5);
+    ctx.fillStyle = "#000";
+    if (radius > 0){
+      roundedClipPath(ctx, margin, margin, W, H, radius);
+      ctx.fill();
+    } else {
+      ctx.fillRect(margin, margin, W, H);
+    }
+    ctx.restore();
+  }
+
+  // 照片（带圆角可选）
+  if (radius > 0){
+    ctx.save();
+    roundedClipPath(ctx, margin, margin, W, H, radius);
+    ctx.clip();
+    ctx.drawImage(bitmap, margin, margin);
+    ctx.restore();
+  } else {
+    ctx.drawImage(bitmap, margin, margin);
+  }
+
+  // 分割线
+  if (opts.divider){
+    ctx.save();
+    ctx.strokeStyle = pal.divider;
+    ctx.lineWidth = Math.max(1, Math.round(short * 0.0008));
+    ctx.beginPath();
+    ctx.moveTo(margin, margin + H);
+    ctx.lineTo(margin + W, margin + H);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 文字区
   const bandTop = margin + H + padTop;
   let y = bandTop + (innerH - blockH) / 2;
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#141414";
+  ctx.fillStyle = pal.ink;
   ctx.font = f1; ctx.fillText(title, margin, y + m1.a); y += h1;
   if (lensline){
-    y += gap; ctx.fillStyle = "#575757"; ctx.font = f2;
+    y += gap; ctx.fillStyle = pal.sub; ctx.font = f2;
     ctx.fillText(lensline, margin, y + m2.a); y += h2;
   }
   if (metaline){
-    y += gap; ctx.fillStyle = "#8f8f8f"; ctx.font = f3;
+    y += gap; ctx.fillStyle = pal.meta; ctx.font = f3;
     ctx.fillText(metaline, margin, y + m3.a);
   }
 
+  // 右侧 logo / 文字标
   if (logo && logoH){
-    ctx.drawImage(logo.img, margin + W - logoW, bandTop + (innerH - logoH) / 2, logoW, logoH);
+    const lx = margin + W - logoW;
+    const ly = bandTop + (innerH - logoH) / 2;
+    ctx.drawImage(logo.img, lx, ly, logoW, logoH);
   } else if (b.mark && opts.showBrand){
     const mm = measure(b.mark, markFont);
     const mh = mm.a + mm.d;
-    ctx.fillStyle = "#1a1a1a";
+    ctx.fillStyle = pal.ink;
     ctx.font = markFont;
     drawTracked(ctx, b.mark, margin + W - markW, bandTop + (innerH - mh) / 2 + mm.a, b.track * ts);
   }
@@ -513,8 +791,7 @@ function refreshLogoList(){
     div.innerHTML = `<img src="${item.uri}" alt=""><span>${BRANDS[brand] ? (BRANDS[brand].name || brand) : brand}${item.seal ? " · 完整标" : " · 字标"}</span>`;
     if (state.logos[brand]){
       const del = document.createElement("button");
-      del.textContent = "×";
-      del.title = "移除此自定义标志";
+      del.className = "ldel"; del.textContent = "×"; del.title = "移除此自定义标志";
       del.onclick = () => { delete state.logos[brand]; saveLogos(); refreshLogoList(); schedulePreview(); };
       div.appendChild(del);
     }
@@ -523,7 +800,8 @@ function refreshLogoList(){
 }
 
 function saveLogos(){
-  try { localStorage.setItem("bw_logos", JSON.stringify(state.logos)); } catch(e){ alert("自定义标志太大，浏览器存不下，本次仍可使用但刷新后失效"); }
+  try { localStorage.setItem("bw_logos", JSON.stringify(state.logos)); }
+  catch(e){ alert("自定义标志太大，浏览器存不下，本次仍可使用但刷新后失效"); }
 }
 
 function setStatus(t){ $("status").textContent = t; }
@@ -534,16 +812,27 @@ function renderFileList(){
   state.files.forEach((f, i) => {
     const d = document.createElement("div");
     d.className = "file" + (i === state.cur ? " on" : "");
-    d.innerHTML = `<span>${f.name}</span><small>${(f.size/1048576).toFixed(1)}M</small>`;
+    // sub text：文件大小
+    const sub = (f.size / 1048576).toFixed(1) + " MB";
+    d.innerHTML = `<span class="fn">${f.name}</span><span class="sub">${sub}</span>`;
     d.onclick = () => loadFile(i);
+    // 删除按钮
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "×"; del.title = "移除";
+    del.onclick = e => { e.stopPropagation(); removeFile(i); };
+    d.appendChild(del);
     box.appendChild(d);
   });
 }
 
-async function readExifOf(file){
-  if (file.size > 80 * 1024 * 1024) return null;
-  const head = await file.slice(0, Math.min(file.size, 4 * 1024 * 1024)).arrayBuffer();
-  return readExif(head);
+function removeFile(i){
+  state.files.splice(i, 1);
+  if (state.cur === i) {
+    state.cur = state.files.length ? Math.min(i, state.files.length-1) : -1;
+    if (state.cur >= 0) loadFile(state.cur);
+    else { state.bitmap=null; $("preview").hidden=true; $("empty").hidden=false; }
+  } else if (state.cur > i) state.cur--;
+  renderFileList();
 }
 
 async function loadFile(i){
@@ -564,11 +853,11 @@ async function loadFile(i){
   fillModelList(state.meta.brand);
   const auto = normModel(state.meta.brand, state.meta.rawModel);
   $("model").value = state.modelOverride || auto;
-  $("lens").value = state.lensOverride || state.meta.lens;
+  $("lens").value  = state.lensOverride  || state.meta.lens;
 
   $("empty").hidden = true;
   $("preview").hidden = false;
-  setStatus(`${f.name} · ${state.meta.make || "—"} ${state.meta.rawModel || ""} · ${bmp.width}×${bmp.height}`);
+  setStatus(`${f.name}  ·  ${state.meta.make || "—"} ${state.meta.rawModel || ""}  ·  ${bmp.width}×${bmp.height}`);
   await schedulePreview();
   updateEstimate();
 }
@@ -582,14 +871,18 @@ function schedulePreview(){
 function currentOpts(){
   return {
     border: +$("border").value / 1000,
-    scale: +$("scale").value / 100,
-    seal: +$("seal").value / 100,
+    scale:  +$("scale").value / 100,
+    seal:   +$("seal").value / 100,
     template: $("tpl").value,
-    showLens: $("cLens").checked,
-    showMeta: $("cMeta").checked,
-    showDate: $("cDate").checked,
+    showLens:  $("cLens").checked,
+    showMeta:  $("cMeta").checked,
+    showDate:  $("cDate").checked,
     showBrand: $("cBrand").checked,
     quality: +$("quality").value,
+    theme: state.opts.theme,
+    radius: +$("radius").value / 1000,   // 0-0.025
+    shadow: +$("shadow").value / 100,    // 0-1
+    divider: $("cDivider").checked,
     modelOverride: $("model").value.trim() && $("model").value.trim() !== normModel(state.meta?.brand, state.meta?.rawModel)
         ? $("model").value.trim() : "",
     lensOverride: $("lens").value.trim() && $("lens").value.trim() !== state.meta?.lens
@@ -615,13 +908,13 @@ function updateEstimate(){
   const side = Math.min(700, Math.min(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = side; c.height = side;
-  c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, side, side);
+  c.getContext("2d").drawImage(bmp, (bmp.width-side)/2, (bmp.height-side)/2, side, side, 0, 0, side, side);
   c.toBlob(blob => {
     if (!blob) return;
     const perPx = blob.size / (side * side);
     const os = state.outSize || {w: bmp.width, h: bmp.height};
     const kb = perPx * os.w * os.h / 1024;
-    $("est").innerHTML = `预计大小：<b>${(kb/1024).toFixed(1)} MB</b> · 输出 ${os.w}×${os.h}`;
+    $("est").innerHTML = `预计大小：<b>${(kb/1024).toFixed(1)} MB</b>  ·  输出 ${os.w}×${os.h}`;
   }, "image/jpeg", q);
 }
 
@@ -629,7 +922,7 @@ async function exportOne(i, quiet){
   const f = state.files[i];
   const buf = await f.arrayBuffer();
   const bmp = await createImageBitmap(new Blob([buf], {type: f.type || "image/jpeg"}));
-  const ex = readExif(buf);
+  const ex  = readExif(buf);
   const meta = metaFromExif(ex, f.name);
   if ($("brand").value !== "auto" && BRANDS[$("brand").value]) meta.brand = $("brand").value;
   const opts = currentOpts();
@@ -639,16 +932,13 @@ async function exportOne(i, quiet){
   const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", q));
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = f.name.replace(/\.[^.]+$/, "") + "_wm.jpg";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  a.href = url; a.download = f.name.replace(/\.[^.]+$/, "") + "_wm.jpg";
+  document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   if (!quiet) setStatus(`已导出 ${a.download}`);
 }
 
-/* ============================== 事件 ============================== */
+/* ============================== 事件绑定 ============================== */
 function addFiles(list){
   const ok = [...list].filter(f => /^image\/(jpeg|png|webp|tiff)$/.test(f.type) || /\.(jpe?g|png|webp|tiff?)$/i.test(f.name));
   if (!ok.length) return;
@@ -683,20 +973,58 @@ $("brand").onchange = () => {
   schedulePreview();
 };
 
-["border","scale","seal","tpl","cLens","cMeta","cDate","cBrand"].forEach(id => {
-  $(id).addEventListener("input", () => { updateLabels(); schedulePreview(); updateEstimate(); });
+["border","scale","seal","radius","shadow","tpl","cLens","cMeta","cDate","cBrand","cDivider"].forEach(id => {
+  $(id).addEventListener("input", () => { updateLabels(); schedulePreview(); if(id!=="tpl") updateEstimate(); });
 });
 $("quality").addEventListener("input", () => { updateLabels(); updateEstimate(); });
 
+$("model").addEventListener("input", schedulePreview);
+$("lens").addEventListener("input", schedulePreview);
+
 function updateLabels(){
-  $("vBorder").textContent = (+$("border").value / 10).toFixed(1) + "%";
-  $("vScale").textContent = $("scale").value + "%";
-  $("vSeal").textContent = $("seal").value + "%";
+  $("vBorder").textContent  = (+$("border").value / 10).toFixed(1) + "%";
+  $("vScale").textContent   = $("scale").value + "%";
+  $("vSeal").textContent    = $("seal").value + "%";
+  $("vRadius").textContent  = (+$("radius").value / 10).toFixed(1) + "%";
+  $("vShadow").textContent  = $("shadow").value + "%";
   $("vQuality").textContent = $("quality").value;
 }
 
-$("model").addEventListener("input", schedulePreview);
-$("lens").addEventListener("input", schedulePreview);
+/* ============================== 主题切换条 ============================== */
+$("themeBar").querySelectorAll("button").forEach(btn => {
+  btn.onclick = () => {
+    $("themeBar").querySelectorAll("button").forEach(b => b.classList.remove("on"));
+    btn.classList.add("on");
+    state.opts.theme = btn.dataset.th;
+    schedulePreview();
+  };
+});
+
+/* ============================== 界面深色/浅色切换 ============================== */
+let uiMode = "dark";
+$("btnThemeToggle").onclick = () => {
+  uiMode = uiMode === "dark" ? "light" : "dark";
+  document.documentElement.dataset.mode = uiMode;
+  $("btnThemeToggle").textContent = uiMode === "dark" ? "🌙 深色" : "☀️ 浅色";
+};
+
+/* ============================== 导入标志 ============================== */
+$("btnLogo").onclick = () => $("logoInput").click();
+$("logoInput").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const brand = prompt(
+    `导入「${file.name}」\n绑定到哪个品牌？填品牌代号：\n${Object.keys(BRANDS).filter(k=>k!=="unknown").join(" / ")}`,
+    state.meta?.brand || "nikon"
+  );
+  if (!brand) return;
+  const key = brand.trim().toLowerCase();
+  if (!BRANDS[key]){ alert("没有这个品牌代号"); return; }
+  const isSeal = !(/wordmark|字标/i.test(file.name));
+  const uri = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+  state.logos[key] = {uri, seal: isSeal};
+  saveLogos(); refreshLogoList(); schedulePreview();
+};
 
 $("btnExportOne").onclick = () => { if (state.cur >= 0) exportOne(state.cur); };
 $("btnExportAll").onclick = async () => {
@@ -706,19 +1034,6 @@ $("btnExportAll").onclick = async () => {
     await exportOne(i, true);
   }
   setStatus(`已导出 ${state.files.length} 张`);
-};
-
-$("btnLogo").onclick = () => $("logoInput").click();
-$("logoInput").onchange = async e => {
-  const file = e.target.files[0]; e.target.value = "";
-  if (!file) return;
-  const brand = prompt(`导入「${file.name}」\n绑定到哪个品牌？填品牌代号：\n${Object.keys(BRANDS).filter(k=>k!=="unknown").join(" / ")}`, state.meta?.brand || "nikon");
-  if (!brand) return;
-  const key = brand.trim().toLowerCase();
-  if (!BRANDS[key]) { alert("没有这个品牌代号"); return; }
-  const uri = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
-  state.logos[key] = {uri, seal: !/wordmark|字标/i.test(file.name)};
-  saveLogos(); refreshLogoList(); schedulePreview();
 };
 
 /* ============================== 启动 ============================== */

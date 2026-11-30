@@ -25,6 +25,8 @@
 3. **不要提交 `dist/`、`build/`、`*.exe`** —— 二进制走 Release。
 4. **不要引入联网逻辑**到 `core/gui/cli`。只有 `fetch_logos.py` 允许联网，且必须是用户显式执行。
 5. **不要重写 `core.render()` 的排版顺序**（机型 → 镜头 → 参数 → 标识），改之前先看 README 的版式图。
+6. **核心只依赖 Pillow**。`svglib / reportlab / rlPyCairo` 必须在函数内懒加载，缺了要能退回文字字标 —— 这是"轻量化"的底线。
+7. **主题色只有一份真相在 `core.THEMES`**，网页版 `web_template.html` 里的 `THEMES` 要同步改。
 
 ## 已知的坑（踩过）
 

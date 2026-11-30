@@ -35,3 +35,6 @@ desktop.ini
 
 # 自检产物
 _selftest.jpg
+
+# 原版备份目录
+backup_v1/

@@ -121,9 +121,21 @@ git push origin main --tags
 | 想改什么 | 改哪个文件 |
 |---|---|
 | 版式（白边比例、行距、标识位置） | `src/core.py` → `Options` 与 `render()` |
+| 主题配色（经典白/暗夜/暖调/冷灰） | `src/core.py` → `THEMES`；网页版在 `web_template.html` 里同名 `THEMES` 需同步 |
+| 圆角 / 投影 / 分割线 | `src/core.py` → `Options.radius`、`shadow`、`divider` |
 | 品牌识别 / 机型归一化 | `src/core.py` → `BRAND_KEYS`、`norm_model()` |
 | 新增品牌下拉候选 | `src/core.py` → `COMMON_MODELS` |
-| 桌面版界面 | `src/gui.py` |
+| 桌面版界面 / 自绘控件 | `src/gui.py`（FlatSlider、SegmentedBar、PillToggle） |
 | 网页版界面 | `src/web_template.html`（算法要与 `core.py` 同步） |
 | 命令行参数 | `src/cli.py` |
 | 标志下载清单 | `src/fetch_logos.py` → `CATALOG` |
+
+## 六、界面相关的两个约定
+
+1. **主题色只有一份真相在 `core.THEMES`**，网页版里有一份同名的 `THEMES` 常量，改一边必须改另一边，否则同一套主题在 exe 和网页里颜色不一致。改完各截一张图对比。
+2. **偏好文件在 `~/.eazy_watermarker.json`**（主题、滑块、质量、导出格式）。改字段名会让老用户的偏好读不出来 —— 读不到就回落默认值，属于可接受降级，但别随手改名。
+
+## 七、已知小问题
+
+- **右栏在窗口较矮时会被裁掉**：右侧控制面板没有做成可滚动容器，高度小于约 900px 时"输出与导出"那一块看不全。修法是把 `_build_right` 的父容器换成 Canvas + Scrollbar（与左侧队列同款）。目前窗口默认按屏幕高度自适应，常见分辨率下够用。
+- 网页版图片队列里的文件大小按 MB 显示，小于 0.05MB 会显示 `0.0 MB`。

@@ -4,7 +4,7 @@
 
 **离线 · 不上传 · 读 EXIF 自动配品牌**
 
-[![Version](https://img.shields.io/badge/version-1.0.0-brightgreen)](https://github.com/AshClear/Eazy-Watermarker/releases)
+[![Version](https://img.shields.io/badge/version-1.1.0-brightgreen)](https://github.com/AshClear/Eazy-Watermarker/releases)
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Browser-0078D4)](https://github.com/AshClear/Eazy-Watermarker/releases)
@@ -21,6 +21,12 @@
 >
 > 本工具只做排版，不修图；导出的是新文件，不会覆盖原图。
 
+| 桌面版（暗夜画廊） | 网页版（经典白） |
+|---|---|
+| ![桌面版](docs/screenshot-gui.png) | ![网页版](docs/screenshot.png) |
+
+![效果示例](docs/example.png)
+
 ---
 
 ## 为什么是 Eazy Watermarker
@@ -32,8 +38,11 @@
 | 🏷️ **认出你的机器** | 读 EXIF 的 Make / Model，`NIKON Z6_3` → `Z6III`，`ILCE-7CM2` → `α7C II`，`Canon EOS R6m2` → `EOS R6 Mark II` |
 | 📐 **按比例排版** | 白边、字号、标识全部按短边百分比计算，4032px 和 1200px 出来是同一个版式 |
 | 🔤 **三级信息层级** | 机型 / 镜头 / 参数 + 时间，三档字重与灰度，不抢画面 |
+| 🎨 **四套画框** | 经典白 / 暗夜黑洞 / 暖调相纸 / 冷灰画廊，深色模式也照顾到了 |
+| 🧱 **可调质感** | 圆角、投影、分割线独立控制，0 就是干净的方角白边 |
 | 🖼️ **官方标志可选** | `<品牌>-seal` 保留原色完整标，`<品牌>-wordmark` 自动抠白底转单色 |
 | 🧩 **缺标志也不空** | 没有对应文件时用文字字标（NIKON / SONY / Canon …），版式不变 |
+| 🖱️ **拖进来就行** | 照片、文件夹、品牌标志都能直接拖进窗口，队列批量处理 |
 | 🎚️ **体积心里有数** | 质量 60–100 滑块，旁边直接给**预估 MB** 和输出尺寸 |
 | 💻 **三种形态** | Windows exe、单文件离线网页、命令行批量 —— 同一套排版代码 |
 | 🚫 **零上传** | 没有服务器、没有账号、没有遥测 |
@@ -47,17 +56,27 @@
 - **白边**：四边等宽，默认短边 3.5%，滑块 0.5%–10%
 - **文字块**：左下角三行 —— 机型（黑，粗） / 镜头（中灰） / 参数+时间（浅灰）
 - **品牌位**：右下角，与文字块垂直居中，完整标或字标自动切换
-- **自适应**：文字过长自动缩字号；超宽字标限宽 45% 画面，不溢出
+- **自适应**：文字过长自动缩字号；超宽字标限宽 35% 画面，不溢出
 - **开关**：镜头 / 参数 / 日期 / 标识 可单独关闭
+
+### 🎨 外观
+
+- **四套画框**：经典白、暗夜黑洞、暖调相纸、冷灰画廊
+- **圆角**：0–2.5%，照片四角可切圆
+- **投影**：0–100，给照片一点浮起来的层次
+- **分割线**：照片与文字带之间一条细线，可选
+- **偏好记忆**：主题、滑块位置、输出质量都存在 `~/.eazy_watermarker.json`，下次打开还原
 
 ### 🏷️ 品牌
 
 - 按 EXIF `Make` 自动映射 14 个品牌：Nikon、Sony、Canon、Fujifilm、Lumix、OM System、Leica、Pentax、Ricoh、Hasselblad、DJI、Sigma、Apple、Google
 - 机型归一化覆盖各家命名差异（`Z6_3` / `ILCE-` / `EOS R6m2` / `DC-S5M2` …）
 - 机型可手动输入，也可从下拉候选里挑
+- **把标志文件直接拖到窗口上**即可绑定品牌，不用手动改名
 
 ### 📤 输出
 
+- JPEG / PNG / WebP 三种导出格式
 - JPEG 质量 60–100，4:4:4 无色度抽样
 - 预估体积（中心取样 × 面积换算，误差约 ±20%）
 - 批量：整文件夹一次跑完，输出到 `framed/`
@@ -78,7 +97,7 @@ python src/make_web.py
 ```
 
 生成 `build/web/index.html`，双击用 Chrome / Edge 打开。拖图、调参、导出，全程不出浏览器。
-标志在构建时**内嵌**进 HTML，所以要先把文件放进 `logos/` 再生成。
+支持深浅色切换，标志在构建时**内嵌**进 HTML，所以要先把文件放进 `logos/` 再生成。
 
 ### 3️⃣ 命令行
 
@@ -136,6 +155,9 @@ logos/
 | 白边 | 3.5% | 0.5%–10% | 占照片短边 |
 | 字号 | 100% | 50%–200% | 机型/镜头/参数整体缩放 |
 | 标识 | 150% | 60%–260% | 标识高度 = 文字块高度 × 该值 |
+| 圆角 | 0% | 0%–2.5% | 照片四角圆角 |
+| 投影 | 0 | 0–100 | 照片下方投影强度 |
+| 画框 | 经典白 | 4 套 | 主题同时影响底色与文字颜色 |
 | 质量 | 92 | 60–100 | JPEG 质量 |
 
 参数模板占位符：`{focal}` `{aperture}` `{shutter}` `{iso}` `{make}` `{lens}`
@@ -149,9 +171,12 @@ logos/
 Python 3.10+（用了 `str | None` 语法）
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt          # 核心：只装 Pillow
+pip install -r requirements-svg.txt      # 可选：要渲染 SVG 标志才需要
 python src/gui.py
 ```
+
+> **轻量化**：核心排版、网页版、命令行只依赖 Pillow。`svglib / reportlab / rlPyCairo` 只在你要用 SVG 标志时才需要；缺了它们程序会自动退回**文字字标**，不会崩。
 
 ### 一条命令出全部产物（Windows）
 
@@ -192,16 +217,18 @@ CI（`.github/workflows/build.yml`）：每次 push 跑编译检查 + 网页构�
 | 主题 | 说明 |
 |---|---|
 | **排版引擎** | 所有尺寸 = 短边 × 比例，先量真实文字外框再算行高，字号在放不下时按 0.94 递减 |
+| **主题系统** | `core.THEMES` 定义四套配色（底/字/灰阶/分割线），Python 与网页版共用同一份色值 |
 | **机型归一化** | 每品牌一条规则：`Z6_3`→`Z6III`、`ILCE-7CM2`→`α7C II`、`R6m2`→`Mark II`、`DC-S5M2`→`S5 II` |
 | **标志抠图** | 按「离白的距离」算 alpha（不是亮度），彩色 logo 才能均匀转单色；再裁外框、等比缩放 |
 | **SVG 栅格化** | svglib + reportlab；给它打了两处补丁：clip 转换在 PNG 后端会崩、渐变填色会被丢弃 |
+| **桌面界面** | tkinter 自绘控件（FlatSlider / SegmentedBar / PillToggle），DWM 深色标题栏、DPI 感知、拖拽消息钩子 |
 | **网页版** | 同一套版式用 Canvas 重写，自带精简 EXIF 解析（JPEG APP1 / PNG eXIf），无任何外部依赖 |
 | **体积预估** | 中心 700–1200px 裁块按目标质量编码，按面积换算全图 |
 
 ```
 src/
-  core.py            EXIF、机型归一化、排版渲染、logo 处理、体积估算
-  gui.py             tkinter 桌面版（含 --selftest）
+  core.py            EXIF、机型归一化、主题、排版渲染、logo 处理、体积估算
+  gui.py             桌面版（自绘控件 + 深色标题栏 + 拖拽 + 偏好记忆）
   cli.py             命令行批量
   make_web.py        模板 + logos → 单文件 HTML
   fetch_logos.py     可选：按需下载品牌标志
@@ -214,6 +241,7 @@ src/
 
 | 版本 | 日期 | 亮点 |
 |---|---|---|
+| v1.1.0 | 2026-11 | 界面重做：四套画框主题、圆角/投影/分割线、自绘控件、深色标题栏、拖拽照片与标志、偏好记忆；网页版同步深色模式 |
 | v1.0.0 | 2026-11 | 首个正式版：白边 + 三级文字 + 品牌标；exe / 网页 / CLI 三形态；EXIF 自动识别 14 品牌 |
 
 ---
