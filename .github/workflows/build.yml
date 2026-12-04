@@ -97,11 +97,19 @@ jobs:
             dist/web.zip
           generate_release_notes: true
           body: |
+            ## 更新亮点（v1.1.0）
+
+            - **暗房工作台重构**：桌面版与离线网页版全面升级深/浅双模式暗房界面、底部常驻导出栏、Windows 原生拖拽入队（支持照片、文件夹与 SVG 标志）与偏好记忆
+            - **五套画框样式**：经典白框 / 暗夜黑框 / 暖调相纸 / 冷灰画廊 / **流光模糊**（原图高斯模糊底框 + 底部亮区自适应暗幕），支持内圆角、画廊柔影与分割线
+            - **双排版模式**：支持**左右经典**与**居中卡片**一键切换
+            - **九款精选字体**：内置 7 套免费无版权（SIL OFL 1.1）摄影排版字体（Poppins / Playfair / Lora / IBM Plex Mono / Oswald / Cinzel / Caveat），离线可用且中英与 `α` 混排零缺字
+            - **多格式输出**：支持 JPEG / PNG / WebP 导出与实时体积预估
+
             ## 下载
 
             | 文件 | 说明 |
             |---|---|
-            | `EazyWatermarker.exe` | Windows 免安装版（约 24 MB）。首次运行会在同目录生成 `logos\` |
+            | `EazyWatermarker.exe` | Windows 免安装版（内含 7 套开源字体）。首次运行会在同目录生成 `logos\` |
             | `web.zip` | 解压后双击 `index.html`，浏览器里直接用，完全离线 |
 
             ## 关于品牌标志
@@ -110,8 +118,8 @@ jobs:
 
             1. 不下载 —— 自动用文字字标（SONY / Canon / FUJIFILM …），版式不变
             2. 跑脚本：`python src/fetch_logos.py --all`（或 `--source jsdelivr`，国内可直连）
-            3. 自己把 SVG/PNG 放进 `logos\`，命名规则见 `logos/README.md`
+            3. 自己把 SVG/PNG 直接拖进窗口，或放进 `logos\`，命名规则见 `logos/README.md`
 
             ## 快速上手
 
-            双击 exe → 左侧加照片 → 右侧调白边/字号/标识 → 导出到原图旁 `framed\`。
+            双击 exe → 拖入照片或文件夹 → 右侧选画框 / 排版 / 字体 → 底部直接导出到原图旁 `framed\`。
