@@ -79,6 +79,7 @@ jobs:
           python src/make_web.py
           python -m PyInstaller --onefile -w --name EazyWatermarker `
             --add-data "${{ github.workspace }}\logos;logos" `
+            --add-data "${{ github.workspace }}\fonts;fonts" `
             --collect-all svglib --collect-all rlPyCairo `
             --exclude-module numpy --exclude-module scipy --exclude-module pandas `
             --exclude-module matplotlib --exclude-module cv2 `

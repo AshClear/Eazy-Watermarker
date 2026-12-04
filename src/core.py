@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import io
 import re
+import sys
+import threading
 from collections import OrderedDict
 from contextlib import redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 EXIF_IFD = 0x8769
 ROMAN = {2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII"}
@@ -42,7 +44,7 @@ BRANDS = {
 
 BRAND_KEYS = [
     ("nikon", ("NIKON",)),
-    ("sony", ("SONY", "ILCE", "ILME", "ILCA", "ZV-E")),
+    ("sony", ("SONY", "ILCE", "ILME", "ILCA", "ZV-E", "ZV-1")),
     ("canon", ("CANON",)),
     ("fujifilm", ("FUJI",)),
     ("panasonic", ("PANASONIC", "LUMIX", "DC-")),
@@ -122,6 +124,17 @@ THEMES = {
         "brand_color": "#17191D",
         "divider_color": "#DCDFE5",
         "shadow_color": "#0B0E14",
+    },
+    "blur": {
+        "label": "流光模糊",
+        "bg": "#181A1F",
+        "color": "#FFFFFF",
+        "sub_color": "#E8EBF0",
+        "sub2_color": "#CFD4DE",
+        "brand_color": "#FFFFFF",
+        "divider_color": "#646B78",
+        "shadow_color": "#000000",
+        "is_blur": True,
     },
 }
 
@@ -306,7 +319,7 @@ def read_meta(im: Image.Image) -> dict:
     return meta
 
 
-# ------------------------------------------------------------------ 字体
+# ------------------------------------------------------------------ 字体（内置 SIL OFL 1.1 免费开源字体 + 系统回退）
 
 SANS_BOLD = ["seguisb.ttf", "segoeuib.ttf", "arialbd.ttf", "bahnschrift.ttf",
              "msyhbd.ttc", "DejaVuSans-Bold.ttf"]
@@ -316,36 +329,167 @@ SERIF_BOLD = ["georgiab.ttf", "timesbd.ttf", "constanb.ttf", "DejaVuSerif-Bold.t
 CJK_BOLD = ["msyhbd.ttc", "simhei.ttf", "seguisb.ttf", "DejaVuSans-Bold.ttf"]
 CJK_REG = ["msyh.ttc", "simsun.ttc", "segoeui.ttf", "DejaVuSans.ttf"]
 
-_FONT_CACHE: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
+FONTS = {
+    "default": {
+        "label": "默认无衬线",
+        "css": '"Segoe UI", Arial, "Microsoft YaHei UI", sans-serif',
+        "bold": SANS_BOLD,
+        "reg": SANS_REG,
+    },
+    "poppins": {
+        "label": "几何极简 · Poppins",
+        "css": '"EW-Poppins", "Segoe UI", "Microsoft YaHei UI", sans-serif',
+        "bold": ["Poppins-SemiBold.ttf", "Poppins-Regular.ttf", *SANS_BOLD],
+        "reg": ["Poppins-Regular.ttf", *SANS_REG],
+    },
+    "playfair": {
+        "label": "杂志画报 · Playfair",
+        "css": '"EW-Playfair", Georgia, "Times New Roman", serif',
+        "bold": ["PlayfairDisplay-VF.ttf", *SERIF_BOLD],
+        "reg": ["PlayfairDisplay-VF.ttf", "georgia.ttf", *SANS_REG],
+        "vf_weight": (700, 400),
+    },
+    "lora": {
+        "label": "温润画廊 · Lora",
+        "css": '"EW-Lora", Georgia, "Times New Roman", serif',
+        "bold": ["Lora-VF.ttf", *SERIF_BOLD],
+        "reg": ["Lora-VF.ttf", "georgia.ttf", *SANS_REG],
+        "vf_weight": (700, 400),
+    },
+    "mono": {
+        "label": "胶片等宽 · IBM Plex",
+        "css": '"EW-IBMPlexMono", Consolas, "Courier New", monospace',
+        "bold": ["IBMPlexMono-SemiBold.ttf", "consolab.ttf", *SANS_BOLD],
+        "reg": ["IBMPlexMono-Regular.ttf", "consola.ttf", *SANS_REG],
+    },
+    "oswald": {
+        "label": "电影窄体 · Oswald",
+        "css": '"EW-Oswald", "Arial Narrow", Impact, sans-serif',
+        "bold": ["Oswald-VF.ttf", "ARIALNB.TTF", *SANS_BOLD],
+        "reg": ["Oswald-VF.ttf", "ARIALN.TTF", *SANS_REG],
+        "vf_weight": (600, 400),
+    },
+    "cinzel": {
+        "label": "复古铭文 · Cinzel",
+        "css": '"EW-Cinzel", Georgia, "Times New Roman", serif',
+        "bold": ["Cinzel-VF.ttf", *SERIF_BOLD],
+        "reg": ["Cinzel-VF.ttf", "georgia.ttf", *SANS_REG],
+        "vf_weight": (700, 400),
+    },
+    "caveat": {
+        "label": "手写签名 · Caveat",
+        "css": '"EW-Caveat", "Segoe Script", cursive',
+        "bold": ["Caveat-VF.ttf", "segoescb.ttf", *SANS_BOLD],
+        "reg": ["Caveat-VF.ttf", "segoesc.ttf", *SANS_REG],
+        "vf_weight": (700, 400),
+        "scale_boost": 1.22,
+    },
+    "song": {
+        "label": "典雅宋体 · 中文衬线",
+        "css": '"STFangsong", "FangSong", "Songti SC", "SimSun", Georgia, serif',
+        "bold": ["simsunb.ttf", "simsun.ttc", "STFANGSO.TTF", *CJK_BOLD],
+        "reg": ["STFANGSO.TTF", "simfang.ttf", "simsun.ttc", *CJK_REG],
+    },
+}
+
+_FONT_CACHE: dict[tuple, ImageFont.FreeTypeFont] = {}
+_GLYPH_CACHE: dict[tuple[int, str], bool] = {}
+_NOTDEF_CACHE: dict[int, bytes] = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def _font_search_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    if getattr(sys, "frozen", False):
+        dirs.append(Path(sys.executable).parent / "fonts")
+        meipass = getattr(sys, "_MEIPASS", "")
+        if meipass:
+            dirs.append(Path(meipass) / "fonts")
+    dirs.append(Path(__file__).resolve().parent.parent / "fonts")
+    return [d for d in dirs if d.is_dir()]
 
 
 def _has_cjk(text: str) -> bool:
     return any(ord(c) > 0x2FFF for c in text)
 
 
-def _font(names: list[str], size: int):
-    key = (names[0], size)
-    if key in _FONT_CACHE:
-        return _FONT_CACHE[key]
+def _font(names: list[str], size: int, vf_weight: int | None = None):
+    key = (names[0], size, vf_weight)
+    with _CACHE_LOCK:
+        cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    local_dirs = _font_search_dirs()
     for n in names:
-        try:
-            f = ImageFont.truetype(n, size)
-            _FONT_CACHE[key] = f
-            return f
-        except Exception:
-            continue
+        candidates = [str(d / n) for d in local_dirs if (d / n).is_file()] + [n]
+        for cand in candidates:
+            try:
+                f = ImageFont.truetype(cand, size)
+                if vf_weight is not None:
+                    try:
+                        f.set_variation_by_axes([vf_weight])
+                    except Exception:
+                        pass
+                with _CACHE_LOCK:
+                    _FONT_CACHE[key] = f
+                return f
+            except Exception:
+                continue
     try:
         return ImageFont.load_default(size=size)
     except TypeError:
         return ImageFont.load_default()
 
 
-def font_for(kind: str, size: int, style: str = "sans", text: str = ""):
-    if text and _has_cjk(text):
-        return _font(CJK_BOLD if kind == "bold" else CJK_REG, size)
-    if style == "serif":
-        return _font(SERIF_BOLD, size)
-    return _font(SANS_BOLD if kind == "bold" else SANS_REG, size)
+def font_for(kind: str, size: int, style: str = "sans", text: str = "",
+             family: str = "default"):
+    spec = FONTS.get(family) or FONTS["default"]
+    boost = float(spec.get("scale_boost", 1.0))
+    eff_size = max(8, int(round(size * boost)))
+
+    # 品牌文字标若未指定自定义字体，保持品牌自身 serif/sans 特征
+    if family == "default":
+        if text and _has_cjk(text):
+            return _font(CJK_BOLD if kind == "bold" else CJK_REG, eff_size)
+        if style == "serif":
+            return _font(SERIF_BOLD, eff_size)
+        return _font(SANS_BOLD if kind == "bold" else SANS_REG, eff_size)
+
+    vf = spec.get("vf_weight")
+    w_axis = (vf[0] if kind == "bold" else vf[1]) if vf else None
+    names = spec["bold"] if kind == "bold" else spec["reg"]
+    return _font(names, eff_size, vf_weight=w_axis)
+
+
+def _has_glyph(font, ch: str) -> bool:
+    if ord(ch) < 128:
+        return True
+    fid = id(font)
+    key = (fid, ch)
+    with _CACHE_LOCK:
+        cached = _GLYPH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        with _CACHE_LOCK:
+            nd = _NOTDEF_CACHE.get(fid)
+        if nd is None:
+            nd = bytes(font.getmask("\uE001"))
+            with _CACHE_LOCK:
+                _NOTDEF_CACHE[fid] = nd
+        ok = bytes(font.getmask(ch)) != nd
+    except Exception:
+        ok = True
+    with _CACHE_LOCK:
+        _GLYPH_CACHE[key] = ok
+    return ok
+
+
+def _fallback_font_for(ch: str, base_font, bold: bool = False):
+    size = getattr(base_font, "size", 24)
+    if _has_cjk(ch):
+        return _font(CJK_BOLD if bold else CJK_REG, size)
+    return _font(SANS_BOLD if bold else SANS_REG, size)
 
 
 # ------------------------------------------------------------------ Logo 载入与缓存
@@ -406,7 +550,7 @@ def render_svg(path, height_px: int, flatten_gradients: bool = False) -> Image.I
             text,
         )
         text = re.sub(r"<\?xml[^>]*\?>", "", text)
-        src = io.StringIO(text)
+        src = io.BytesIO(text.encode("utf-8"))
     else:
         src = io.BytesIO(raw)
 
@@ -430,9 +574,10 @@ def _extract_logo_base(path: Path, work_h: int, seal: bool) -> Image.Image:
     """将 logo（SVG 或位图）解析为高分辨率裁剪基底：seal 为 RGB/RGBA，wordmark 为 alpha 蒙版。"""
     stat = path.stat()
     cache_key = (str(path.resolve()), stat.st_mtime_ns, work_h, seal)
-    if cache_key in _LOGO_BASE_CACHE:
-        _LOGO_BASE_CACHE.move_to_end(cache_key)
-        return _LOGO_BASE_CACHE[cache_key]
+    with _CACHE_LOCK:
+        if cache_key in _LOGO_BASE_CACHE:
+            _LOGO_BASE_CACHE.move_to_end(cache_key)
+            return _LOGO_BASE_CACHE[cache_key]
 
     if path.suffix.lower() == ".svg":
         im = render_svg(path, work_h, flatten_gradients=seal)
@@ -481,9 +626,10 @@ def _extract_logo_base(path: Path, work_h: int, seal: bool) -> Image.Image:
             alpha = alpha.crop(bb)
         base = alpha  # L mode alpha mask
 
-    _LOGO_BASE_CACHE[cache_key] = base
-    while len(_LOGO_BASE_CACHE) > _LOGO_CACHE_MAX:
-        _LOGO_BASE_CACHE.popitem(last=False)
+    with _CACHE_LOCK:
+        _LOGO_BASE_CACHE[cache_key] = base
+        while len(_LOGO_BASE_CACHE) > _LOGO_CACHE_MAX:
+            _LOGO_BASE_CACHE.popitem(last=False)
     return base
 
 
@@ -549,7 +695,10 @@ class Options:
     show_brand: bool = True
     seal_scale: float = 1.5      # 色标高度 = 文字块高度 × 该值
     logo_scale: float = 0.52     # 字标高度 = 文字块高度 × 该值
-    theme: str = "classic"       # classic / dark / warm / slate
+    theme: str = "classic"       # classic / dark / warm / slate / blur
+    layout: str = "classic"      # classic（左右经典）/ center（居中卡片）
+    font: str = "default"        # 字体键（见 FONTS）
+    blur: float = 0.65           # 背景模糊强度（0.0 ~ 1.0，用于 blur 主题）
     radius: float = 0.0          # 内图圆角（占短边，建议 0.0 ~ 0.025）
     shadow: float = 0.0          # 内图投影强度（0.0 ~ 1.0）
     divider: bool = False        # 底部信息区上方极细分割线
@@ -578,24 +727,62 @@ def resolve_palette(opts: Options) -> dict:
     return pal
 
 
-def put(d, xy, s, font, fill, tracking=0.0):
+def _split_runs(s: str, font, bold: bool = False):
+    """将文本拆分为主字体与缺字回退字体片段（解决 Sony α 或中英混排缺字方块问题）。"""
+    if not s or all(ord(c) < 128 for c in s):
+        return [(s, font)]
+    runs = []
+    cur_txt = []
+    cur_f = None
+    for ch in s:
+        f = font if _has_glyph(font, ch) else _fallback_font_for(ch, font, bold)
+        if f is cur_f:
+            cur_txt.append(ch)
+        else:
+            if cur_txt:
+                runs.append(("".join(cur_txt), cur_f))
+            cur_txt = [ch]
+            cur_f = f
+    if cur_txt:
+        runs.append(("".join(cur_txt), cur_f))
+    return runs
+
+
+def put(d, xy, s, font, fill, tracking=0.0, bold: bool = False):
+    if not s:
+        return
     bb = d.textbbox((0, 0), s, font=font)
     x, y = xy[0] - bb[0], xy[1] - bb[1]
-    if tracking:
+    runs = _split_runs(s, font, bold)
+    if tracking or len(runs) > 1 or runs[0][1] is not font:
         cx = x
-        for ch in s:
-            d.text((cx, y), ch, font=font, fill=fill)
-            cx += d.textlength(ch, font=font) + tracking
+        base_ascent = font.getmetrics()[0] if hasattr(font, "getmetrics") else 0
+        for seg, rf in runs:
+            dy = 0
+            if rf is not font and hasattr(rf, "getmetrics") and base_ascent:
+                dy = base_ascent - rf.getmetrics()[0]
+            if tracking:
+                for ch in seg:
+                    d.text((cx, y + dy), ch, font=rf, fill=fill)
+                    cx += d.textlength(ch, font=rf) + tracking
+            else:
+                d.text((cx, y + dy), seg, font=rf, fill=fill)
+                cx += d.textlength(seg, font=rf)
     else:
         d.text((x, y), s, font=font, fill=fill)
 
 
-def text_w(d, s, font, tracking=0.0):
+def text_w(d, s, font, tracking=0.0, bold: bool = False):
     if not s:
         return 0
+    runs = _split_runs(s, font, bold)
     if not tracking:
-        return d.textlength(s, font=font)
-    return sum(d.textlength(c, font=font) for c in s) + tracking * (len(s) - 1)
+        return sum(d.textlength(seg, font=rf) for seg, rf in runs)
+    total = 0.0
+    n_chars = len(s)
+    for seg, rf in runs:
+        total += sum(d.textlength(c, font=rf) for c in seg)
+    return total + tracking * max(0, n_chars - 1)
 
 
 def _rounded_mask(w: int, h: int, radius_px: int) -> Image.Image:
@@ -621,6 +808,80 @@ def _rounded_mask(w: int, h: int, radius_px: int) -> Image.Image:
     return mask
 
 
+def _make_blur_canvas(im: Image.Image, cw: int, ch: int, blur_strength: float,
+                      band_h: int) -> Image.Image:
+    """用原图生成与分辨率无关的丝滑高斯模糊流光底框，并在底部亮区自动叠加柔和暗幕保证白字可读。"""
+    s = min(1.0, max(0.0, blur_strength))
+    max_dim = 420
+    scale = min(1.0, max_dim / max(cw, ch))
+    sw = max(32, round(cw * scale))
+    sh = max(32, round(ch * scale))
+
+    # 略微放大铺满（1.12x）避免模糊后边缘发暗
+    src_ratio = im.width / max(1, im.height)
+    dst_ratio = sw / max(1, sh)
+    if src_ratio > dst_ratio:
+        th = round(sh * 1.12)
+        tw = max(sw, round(th * src_ratio))
+    else:
+        tw = round(sw * 1.12)
+        th = max(sh, round(tw / max(0.05, src_ratio)))
+
+    bg_small = im.resize((tw, th), Image.BILINEAR)
+    ox = max(0, (tw - sw) // 2)
+    oy = max(0, (th - sh) // 2)
+    bg_small = bg_small.crop((ox, oy, ox + sw, oy + sh))
+
+    if s > 0.01:
+        r = max(1.0, min(sw, sh) * 0.068 * s)
+        bg_small = bg_small.filter(ImageFilter.GaussianBlur(r))
+
+    # 轻度压暗与微增饱和，让前景清晰照片更有层次感
+    bg_small = ImageEnhance.Brightness(bg_small).enhance(0.84)
+    bg_small = ImageEnhance.Color(bg_small).enhance(1.12)
+
+    # 检测底栏区域亮度：若偏亮则叠加柔和渐暗遮罩，确保白字与白标清晰可读
+    sb = max(4, round(band_h * scale))
+    bot_strip = bg_small.crop((0, max(0, sh - sb), sw, sh)).convert("L")
+    hist = bot_strip.histogram()
+    total_px = max(1, sum(hist))
+    avg_luma = sum(i * c for i, c in enumerate(hist)) / total_px
+    if avg_luma > 130:
+        max_alpha = min(115, int((avg_luma - 110) * 0.9))
+        grad = Image.new("L", (1, sh), 0)
+        gd = ImageDraw.Draw(grad)
+        start_y = max(0, sh - int(sb * 1.6))
+        span = max(1, sh - start_y)
+        for yy in range(start_y, sh):
+            a = int(max_alpha * ((yy - start_y) / span) ** 1.3)
+            gd.point((0, yy), fill=a)
+        grad = grad.resize((sw, sh), Image.BILINEAR)
+        black = Image.new("RGB", (sw, sh), (8, 10, 14))
+        bg_small.paste(black, (0, 0), grad)
+
+    return bg_small.resize((cw, ch), Image.BICUBIC)
+
+
+def _put_with_fx(d: ImageDraw.ImageDraw, xy, s: str, font, fill,
+                 tracking: float = 0.0, shadow: bool = False, bold: bool = False):
+    """在常规底框直接绘制；在流光模糊底框叠加极轻暗影提升可读性。"""
+    if shadow and s:
+        off = max(1, int(round(getattr(font, "size", 20) * 0.045)))
+        put(d, (xy[0], xy[1] + off), s, font, "#121418", tracking, bold=bold)
+    put(d, xy, s, font, fill, tracking, bold=bold)
+
+
+def _paste_logo_with_fx(canvas: Image.Image, logo: Image.Image, xy: tuple[int, int],
+                        shadow: bool = False):
+    if shadow:
+        off = max(1, int(round(logo.height * 0.05)))
+        sh = tint_wordmark(logo, "#0F1115")
+        a = sh.getchannel("A").point(lambda v: int(v * 0.45))
+        sh.putalpha(a)
+        canvas.paste(sh, (xy[0], xy[1] + off), sh)
+    canvas.paste(logo, xy, logo)
+
+
 def _paste_photo_with_fx(canvas: Image.Image, im: Image.Image, margin: int,
                          short: int, opts: Options, pal: dict):
     """将照片贴到画布，并按短边比例施加可选圆角与画廊柔影。"""
@@ -637,8 +898,8 @@ def _paste_photo_with_fx(canvas: Image.Image, im: Image.Image, margin: int,
         sm = round(margin * scale)
         spw = max(4, round(W * scale))
         sph = max(4, round(H * scale))
-        dy = max(1, round(short * 0.005 * strength * scale))
-        blur = max(1.0, short * 0.014 * strength * scale)
+        dy = max(1, round(short * 0.006 * strength * scale))
+        blur = max(1.0, short * (0.018 if pal.get("is_blur") else 0.014) * strength * scale)
         sr = round(r_px * scale)
 
         sh_mask = Image.new("L", (sw, sh), 0)
@@ -648,7 +909,8 @@ def _paste_photo_with_fx(canvas: Image.Image, im: Image.Image, margin: int,
         else:
             sd.rectangle((sm, sm + dy, sm + spw, sm + dy + sph), fill=255)
         sh_mask = sh_mask.filter(ImageFilter.GaussianBlur(blur))
-        alpha_val = int(round(56 * strength))
+        base_alpha = 115 if pal.get("is_blur") else 56
+        alpha_val = int(round(base_alpha * strength))
         sh_mask = sh_mask.point(lambda v: (v * alpha_val) // 255)
         if sh_mask.size != canvas.size:
             sh_mask = sh_mask.resize(canvas.size, Image.BILINEAR)
@@ -694,12 +956,14 @@ def render(im: Image.Image, meta: dict, opts: Options, logo_img: Image.Image | N
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     ts = max(10, int(round(short * 0.021 * opts.scale)))
 
+    font_key = opts.font if opts.font in FONTS else "default"
+
     def measure(size):
-        f1 = font_for("bold", size, "sans", title)
-        f2 = font_for("reg", max(8, int(round(size * 0.62))), "sans", lensline)
-        f3 = font_for("reg", max(8, int(round(size * 0.55))), "sans", metaline)
+        f1 = font_for("bold", size, "sans", title, family=font_key)
+        f2 = font_for("reg", max(8, int(round(size * 0.62))), "sans", lensline, family=font_key)
+        f3 = font_for("reg", max(8, int(round(size * 0.55))), "sans", metaline, family=font_key)
         w = max(
-            text_w(probe, title, f1),
+            text_w(probe, title, f1, bold=True),
             text_w(probe, lensline, f2) if lensline else 0,
             text_w(probe, metaline, f3) if metaline else 0,
         )
@@ -707,8 +971,8 @@ def render(im: Image.Image, meta: dict, opts: Options, logo_img: Image.Image | N
 
     while ts > 9:
         f1, f2, f3, left_w = measure(ts)
-        fs = font_for("bold", max(10, int(round(ts * 1.12))), b["style"], b["mark"])
-        mark_w = text_w(probe, b["mark"], fs, b["track"] * ts) if (b["mark"] and opts.show_brand) else 0
+        fs = font_for("bold", max(10, int(round(ts * 1.12))), b["style"], b["mark"], family=font_key)
+        mark_w = text_w(probe, b["mark"], fs, b["track"] * ts, bold=True) if (b["mark"] and opts.show_brand) else 0
         if logo_img is not None and opts.show_brand:
             # 预估图形标志大致占位宽度（最高不超过 0.45 * W）
             est_h = max(8, ts * 2.2 * (opts.seal_scale if logo_is_seal else opts.logo_scale))
@@ -733,8 +997,98 @@ def render(im: Image.Image, meta: dict, opts: Options, logo_img: Image.Image | N
     gap = int(round(ts * 0.50))
     block_h = h1 + (gap + h2 if lensline else 0) + (gap + h3 if metaline else 0)
 
-    pad_top = int(round(margin * 0.95))
-    pad_bottom = int(round(margin * 1.15))
+    pad_top = int(round(margin * (0.52 if opts.layout == "center" else 0.95)))
+    pad_bottom = int(round(margin * (0.68 if opts.layout == "center" else 1.15)))
+    is_blur = bool(pal.get("is_blur"))
+
+    if opts.layout == "center":
+        # 居中卡片布局：首行 [品牌标 + 机型]，下接 [镜头] 与 [参数]，信息层级保持一致
+        short_model = model
+        if b["name"] and short_model.lower().startswith(b["name"].lower()):
+            stripped = short_model[len(b["name"]):].strip()
+            if stripped:
+                short_model = stripped
+        has_brand_item = opts.show_brand and (logo_img is not None or bool(b["mark"]))
+        center_model = short_model if has_brand_item else title
+
+        f_cm = font_for("reg", max(9, int(round(ts * 0.72))), "sans", center_model, family=font_key) if has_brand_item else f1
+        bm = probe.textbbox((0, 0), center_model, font=f_cm)
+        cm_w = text_w(probe, center_model, f_cm, bold=not has_brand_item)
+        cm_h = bm[3] - bm[1]
+
+        active_logo = None
+        brand_text_w = 0
+        brand_text_h = 0
+        fs_center = None
+        if opts.show_brand and logo_img is not None:
+            sc_c = (opts.seal_scale / 1.5) * (1.28 if logo_is_seal else 0.95)
+            target_h = max(10, int(round(ts * sc_c)))
+            target_w = max(1, round(logo_img.width * target_h / logo_img.height))
+            max_w = int(W * 0.36)
+            if target_w > max_w:
+                target_h = max(8, round(target_h * max_w / target_w))
+                target_w = max_w
+            active_logo = logo_img.resize((target_w, target_h), Image.LANCZOS)
+            if not logo_is_seal:
+                active_logo = tint_wordmark(active_logo, pal["brand_color"])
+        elif opts.show_brand and b["mark"]:
+            fs_center = font_for("bold", max(10, int(round(ts * 1.12))), b["style"], b["mark"], family=font_key)
+            brand_text_w = text_w(probe, b["mark"], fs_center, b["track"] * ts, bold=True)
+            bbm = probe.textbbox((0, 0), b["mark"], font=fs_center)
+            brand_text_h = bbm[3] - bbm[1]
+
+        row1_h = max(cm_h, active_logo.height if active_logo is not None else brand_text_h)
+        gap_c = int(round(ts * 0.42))
+        block_h = row1_h + (gap_c + h2 if lensline else 0) + (gap_c + h3 if metaline else 0)
+        band = max(int(round(margin * 1.2)), pad_top + block_h + pad_bottom)
+
+        cw, ch = W + margin * 2, H + margin + band
+        if is_blur:
+            canvas = _make_blur_canvas(im, cw, ch, opts.blur, band)
+        else:
+            canvas = Image.new("RGB", (cw, ch), pal["bg"])
+        _paste_photo_with_fx(canvas, im, margin, short, opts, pal)
+        d = ImageDraw.Draw(canvas)
+
+        if opts.divider:
+            line_h = max(1, int(round(short * 0.0012)))
+            line_y = margin + H + max(2, int(round(pad_top * 0.48)))
+            d.rectangle((margin, line_y, margin + W, line_y + line_h - 1), fill=pal["divider_color"])
+
+        band_top = margin + H + (band - block_h) // 2
+        cx = cw // 2
+        y = band_top
+
+        # 首行：[品牌标] + 间距 + [机型] 整体居中
+        brand_w = active_logo.width if active_logo is not None else brand_text_w
+        sep_w = int(round(ts * 0.45)) if (has_brand_item and center_model) else 0
+        row1_w = brand_w + sep_w + cm_w
+        rx = int(round(cx - row1_w / 2))
+
+        if active_logo is not None:
+            ly = y + (row1_h - active_logo.height) // 2
+            _paste_logo_with_fx(canvas, active_logo, (rx, ly), shadow=is_blur and not logo_is_seal)
+            rx += active_logo.width + sep_w
+        elif fs_center is not None:
+            ly = y + (row1_h - brand_text_h) // 2
+            _put_with_fx(d, (rx, ly), b["mark"], fs_center, pal["brand_color"], b["track"] * ts, shadow=is_blur)
+            rx += int(round(brand_text_w)) + sep_w
+
+        if center_model:
+            my = y + (row1_h - cm_h) // 2
+            _put_with_fx(d, (rx, my), center_model, f_cm, pal["color"] if not has_brand_item else pal["sub_color"], shadow=is_blur)
+        y += row1_h
+
+        if lensline:
+            y += gap_c
+            lw = text_w(d, lensline, f2)
+            _put_with_fx(d, (int(round(cx - lw / 2)), y), lensline, f2, pal["sub_color"], shadow=is_blur)
+            y += h2
+        if metaline:
+            y += gap_c
+            mw_line = text_w(d, metaline, f3)
+            _put_with_fx(d, (int(round(cx - mw_line / 2)), y), metaline, f3, pal["sub2_color"], shadow=is_blur)
+        return canvas
 
     active_logo = None
     if logo_img is not None and opts.show_brand:
@@ -753,7 +1107,11 @@ def render(im: Image.Image, meta: dict, opts: Options, logo_img: Image.Image | N
     inner_h = max(block_h, active_logo.height if active_logo is not None else 0)
     band = pad_top + inner_h + pad_bottom
 
-    canvas = Image.new("RGB", (W + margin * 2, H + margin + band), pal["bg"])
+    cw, ch = W + margin * 2, H + margin + band
+    if is_blur:
+        canvas = _make_blur_canvas(im, cw, ch, opts.blur, band)
+    else:
+        canvas = Image.new("RGB", (cw, ch), pal["bg"])
     _paste_photo_with_fx(canvas, im, margin, short, opts, pal)
     d = ImageDraw.Draw(canvas)
 
@@ -766,34 +1124,37 @@ def render(im: Image.Image, meta: dict, opts: Options, logo_img: Image.Image | N
     x = margin
     y = band_top + (inner_h - block_h) // 2
 
-    put(d, (x, y), title, f1, pal["color"])
+    _put_with_fx(d, (x, y), title, f1, pal["color"], shadow=is_blur, bold=True)
     y += h1
     if lensline:
         y += gap
-        put(d, (x, y), lensline, f2, pal["sub_color"])
+        _put_with_fx(d, (x, y), lensline, f2, pal["sub_color"], shadow=is_blur)
         y += h2
     if metaline:
         y += gap
-        put(d, (x, y), metaline, f3, pal["sub2_color"])
+        _put_with_fx(d, (x, y), metaline, f3, pal["sub2_color"], shadow=is_blur)
 
     if active_logo is not None:
-        canvas.paste(
+        _paste_logo_with_fx(
+            canvas,
             active_logo,
             (margin + W - active_logo.width, band_top + (inner_h - active_logo.height) // 2),
-            active_logo,
+            shadow=is_blur and not logo_is_seal,
         )
     elif b["mark"] and opts.show_brand:
-        fs = font_for("bold", max(10, int(round(ts * 1.12))), b["style"], b["mark"])
-        mw = text_w(d, b["mark"], fs, b["track"] * ts)
+        fs = font_for("bold", max(10, int(round(ts * 1.12))), b["style"], b["mark"], family=font_key)
+        mw = text_w(d, b["mark"], fs, b["track"] * ts, bold=True)
         bb = d.textbbox((0, 0), b["mark"], font=fs)
         mh = bb[3] - bb[1]
-        put(
+        _put_with_fx(
             d,
             (margin + W - mw, band_top + (inner_h - mh) // 2),
             b["mark"],
             fs,
             pal["brand_color"],
             b["track"] * ts,
+            shadow=is_blur,
+            bold=True,
         )
     return canvas
 
@@ -836,6 +1197,13 @@ def estimate_kb(im: Image.Image, quality: int, border: float = 0.035, fmt: str =
     # 估算白边与底栏带来的总面积（底栏约为 3.2 倍边距）
     total_area = (w + 2 * m) * (h + m + m * 3.2)
     return per_px * total_area / 1024
+
+
+def format_size(kb: float) -> str:
+    """将 KB 格式化为易读体积字符串（避免小图显示 0.0 MB）。"""
+    if kb < 1024:
+        return f"{max(1, round(kb))} KB"
+    return f"{kb / 1024:.1f} MB"
 
 
 def save_image(im: Image.Image, dst: Path, quality: int = 92, fmt: str = "JPEG"):

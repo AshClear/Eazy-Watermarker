@@ -19,7 +19,40 @@ ROOT = Path(__file__).resolve().parent.parent      # 仓库根
 SRC = Path(__file__).resolve().parent
 TPL = SRC / "web_template.html"
 LOGO_DIR = ROOT / "logos"
+FONT_DIR = ROOT / "fonts"
 OUT_DIR = ROOT / "build" / "web"
+
+# 内嵌到单文件离线网页中的 SIL OFL 1.1 开源字体映射：(css族名, 文件名, font-weight)
+WEB_FONTS = [
+    ("EW-Poppins",     "Poppins-Regular.ttf",      "400"),
+    ("EW-Poppins",     "Poppins-SemiBold.ttf",     "700"),
+    ("EW-Playfair",    "PlayfairDisplay-VF.ttf",   "400 700"),
+    ("EW-Lora",        "Lora-VF.ttf",              "400 700"),
+    ("EW-IBMPlexMono", "IBMPlexMono-Regular.ttf",  "400"),
+    ("EW-IBMPlexMono", "IBMPlexMono-SemiBold.ttf", "700"),
+    ("EW-Oswald",      "Oswald-VF.ttf",            "400 700"),
+    ("EW-Cinzel",      "Cinzel-VF.ttf",            "400 700"),
+    ("EW-Caveat",      "Caveat-VF.ttf",            "400 700"),
+]
+
+
+def collect_fonts_css() -> tuple[str, int]:
+    if not FONT_DIR.is_dir():
+        return "", 0
+    rules: list[str] = []
+    count = 0
+    for family, fname, weight in WEB_FONTS:
+        p = FONT_DIR / fname
+        if not p.is_file():
+            continue
+        b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+        rules.append(
+            f'@font-face{{font-family:"{family}";font-weight:{weight};font-style:normal;'
+            f'font-display:swap;src:url("data:font/ttf;base64,{b64}") format("truetype");}}'
+        )
+        count += 1
+        print(f"[font] {family:<14} {fname:<26} {p.stat().st_size//1024}KB")
+    return "\n".join(rules), count
 
 
 def svg_data_uri(path: Path) -> str:
@@ -67,8 +100,9 @@ def collect_logos() -> dict:
     return out
 
 
-def build(html: str, logos: dict, demo_uri: str | None) -> str:
+def build(html: str, logos: dict, fonts_css: str, demo_uri: str | None) -> str:
     html = html.replace("__LOGOS__", json.dumps(logos, ensure_ascii=False))
+    html = html.replace("/* __FONTS_CSS__ */", fonts_css)
     if demo_uri:
         html = html.replace(
             "/* ============================== 启动 ============================== */",
@@ -90,12 +124,13 @@ def main():
     args = ap.parse_args()
 
     logos = collect_logos()
+    fonts_css, n_fonts = collect_fonts_css()
     html = TPL.read_text(encoding="utf-8")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     dst = OUT_DIR / "index.html"
-    dst.write_text(build(html, logos, None), encoding="utf-8")
-    print(f"[OK] {dst}  ({dst.stat().st_size/1024:.0f} KB, {len(logos)} logos)")
+    dst.write_text(build(html, logos, fonts_css, None), encoding="utf-8")
+    print(f"[OK] {dst}  ({dst.stat().st_size/1024:.0f} KB, {len(logos)} logos, {n_fonts} fonts)")
 
     demo_src = args.demo_image or (str(ROOT / "docs" / "demo.jpg") if args.demo else None)
     if demo_src:
@@ -110,7 +145,7 @@ def main():
             im.save(buf, "JPEG", quality=88, exif=exif.tobytes())
         uri = "data:image/jpeg;base64," + base64.b64encode(buf.read_bytes()).decode("ascii")
         demo_dst = OUT_DIR / "demo.html"
-        demo_dst.write_text(build(html, logos, uri), encoding="utf-8")
+        demo_dst.write_text(build(html, logos, fonts_css, uri), encoding="utf-8")
         buf.unlink(missing_ok=True)
         print(f"[demo] {demo_dst}  ({demo_dst.stat().st_size/1024:.0f} KB)")
 

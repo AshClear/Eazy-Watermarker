@@ -153,14 +153,14 @@ class FlatSlider(tk.Frame):
         self.pal = palette or UI_PALETTES["dark"]
         self.enabled = True
 
-        self.lbl = tk.Label(self, text=label, width=6, anchor="w", font=(FONT_UI, 9))
+        self.lbl = tk.Label(self, text=label, width=5, anchor="w", font=(FONT_UI, 9))
         self.lbl.pack(side="left")
-
-        self.cv = tk.Canvas(self, height=22, highlightthickness=0, cursor="hand2")
-        self.cv.pack(side="left", fill="x", expand=True, padx=(4, 6))
 
         self.val_lbl = tk.Label(self, width=6, anchor="e", font=(FONT_UI, 9))
         self.val_lbl.pack(side="right")
+
+        self.cv = tk.Canvas(self, width=1, height=22, highlightthickness=0, cursor="hand2")
+        self.cv.pack(side="left", fill="x", expand=True, padx=(4, 6))
 
         self.cv.bind("<Configure>", lambda _e: self._redraw())
         self.cv.bind("<Button-1>", self._drag)
@@ -238,13 +238,14 @@ class FlatSlider(tk.Frame):
 
     def _wheel(self, event):
         if not self.enabled:
-            return
+            return "break"
         delta = 1 if event.delta > 0 else -1
         val = round((self.var.get() + delta * self.step) / self.step) * self.step
         val = round(min(self.hi, max(self.lo, val)), 4)
         self.var.set(val)
         if self.on_change:
             self.on_change()
+        return "break"
 
 
 class SegmentedBar(tk.Frame):
@@ -354,8 +355,10 @@ class App(tk.Tk):
         self._tkimg = None
         self._wndproc_ref = None
         self._orig_wndproc = None
+        self.auto_brand = True
         self.auto_model = True
         self.auto_lens = True
+        self._exporting = False
 
         self.ui_mode = "dark"
         self.pal = UI_PALETTES[self.ui_mode]
@@ -370,6 +373,8 @@ class App(tk.Tk):
         self.pal = UI_PALETTES[self.ui_mode]
 
         self._build_ui()
+        self._on_fmt_change()
+        self._sync_blur_slider_state()
         self._apply_theme()
         self._bind_shortcuts()
         self._refresh_logo_list()
@@ -390,6 +395,9 @@ class App(tk.Tk):
         self.divider_var = tk.BooleanVar(value=False)
 
         self.frame_theme_var = tk.StringVar(value="classic")
+        self.layout_var = tk.StringVar(value="classic")
+        self.font_var = tk.StringVar(value=core.FONTS["default"]["label"])
+        self.blur_var = tk.DoubleVar(value=65.0)
         self.border_var = tk.DoubleVar(value=3.5)
         self.scale_var = tk.DoubleVar(value=100.0)
         self.seal_var = tk.DoubleVar(value=150.0)
@@ -409,8 +417,13 @@ class App(tk.Tk):
                 self.ui_mode = data["ui_mode"]
             if data.get("frame_theme") in core.THEMES:
                 self.frame_theme_var.set(data["frame_theme"])
+            if data.get("layout") in ("classic", "center"):
+                self.layout_var.set(data["layout"])
+            if data.get("font") in core.FONTS:
+                self.font_var.set(core.FONTS[data["font"]]["label"])
             for k, var, lo, hi in (
-                ("border", self.border_var, 0.5, 10.0),
+                ("blur", self.blur_var, 0.0, 100.0),
+                ("border", self.border_var, 0.5, 15.0),
                 ("scale", self.scale_var, 50.0, 200.0),
                 ("seal", self.seal_var, 60.0, 260.0),
                 ("radius", self.radius_var, 0.0, 2.5),
@@ -441,6 +454,9 @@ class App(tk.Tk):
         data = {
             "ui_mode": self.ui_mode,
             "frame_theme": self.frame_theme_var.get(),
+            "layout": self.layout_var.get(),
+            "font": self._font_key(),
+            "blur": round(self.blur_var.get(), 1),
             "border": round(self.border_var.get(), 2),
             "scale": round(self.scale_var.get(), 1),
             "seal": round(self.seal_var.get(), 1),
@@ -556,6 +572,10 @@ class App(tk.Tk):
             self._wndproc_ref = None
 
     def _handle_dropped(self, paths: list[Path]):
+        svgs = [p for p in paths if p.is_file() and p.suffix.lower() == ".svg"]
+        if svgs and len(paths) == len(svgs):
+            self.import_logo(svgs[0])
+            return
         collected: list[Path] = []
         for p in paths:
             if p.is_dir():
@@ -567,8 +587,10 @@ class App(tk.Tk):
                 collected.append(p)
         if collected:
             self._append(collected)
+        elif svgs:
+            self.import_logo(svgs[0])
         else:
-            self.info_lbl.configure(text="未在拖入内容中发现支持的图片格式")
+            self.info_lbl.configure(text="未在拖入内容中发现支持的图片或 SVG 标志")
 
     # ------------------------------------------------------------- 界面构建
     def _mk_btn(self, parent, text: str, command, kind: str = "ghost", **pack_kw) -> tk.Button:
@@ -694,6 +716,7 @@ class App(tk.Tk):
         self.canvas = tk.Canvas(self.center_panel, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True, padx=16, pady=(14, 8))
         self.canvas.bind("<Configure>", lambda _e: self.schedule_preview())
+        self.canvas.bind("<Button-1>", self._on_stage_click)
 
         # 底部状态条与进度条
         bot = tk.Frame(self.center_panel)
@@ -710,12 +733,25 @@ class App(tk.Tk):
         self.progress.pack_forget()
 
     def _build_right(self, parent):
-        self.right_panel = tk.Frame(parent, width=360)
+        self.right_panel = tk.Frame(parent, width=368)
         self.right_panel.pack(side="right", fill="y")
         self.right_panel.pack_propagate(False)
 
-        self.r_canvas = tk.Canvas(self.right_panel, highlightthickness=0, bd=0)
-        r_sb = ttk.Scrollbar(self.right_panel, orient="vertical", command=self.r_canvas.yview)
+        # 底部常驻导出区（无需滚动即可一键导出）
+        self.export_sep = tk.Frame(self.right_panel, height=1)
+        self.export_sep.pack(side="bottom", fill="x")
+        self.export_dock = tk.Frame(self.right_panel, padx=12, pady=10)
+        self.export_dock.pack(side="bottom", fill="x")
+        self._themed_groups.append((self.export_dock, "panel"))
+        self._build_export_dock(self.export_dock)
+
+        # 上方可滚动检视区
+        scroll_wrap = tk.Frame(self.right_panel)
+        scroll_wrap.pack(side="top", fill="both", expand=True)
+        self._themed_groups.append((scroll_wrap, "panel"))
+
+        self.r_canvas = tk.Canvas(scroll_wrap, highlightthickness=0, bd=0)
+        r_sb = ttk.Scrollbar(scroll_wrap, orient="vertical", command=self.r_canvas.yview)
         self.r_inner = tk.Frame(self.r_canvas)
         self.r_win = self.r_canvas.create_window((0, 0), window=self.r_inner, anchor="nw")
         self.r_canvas.configure(yscrollcommand=r_sb.set)
@@ -728,19 +764,28 @@ class App(tk.Tk):
         self.r_canvas.bind(
             "<Configure>", lambda e: self.r_canvas.itemconfigure(self.r_win, width=e.width)
         )
-        self.r_canvas.bind_all(
-            "<MouseWheel>",
-            lambda e: self._on_right_scroll(e),
-        )
+        self.bind_all("<MouseWheel>", self._on_mouse_wheel)
 
         self._build_inspector_cards(self.r_inner)
 
-    def _on_right_scroll(self, event):
-        # 仅在鼠标位于右侧面板时滚动检视栏
-        x = self.winfo_pointerx()
-        rx = self.right_panel.winfo_rootx()
-        if x >= rx:
-            self.r_canvas.yview_scroll(-int(event.delta / 120), "units")
+    def _on_stage_click(self, _event):
+        if self.preview_base is None:
+            self.add_files()
+
+    def _on_mouse_wheel(self, event):
+        # 鼠标在滑块上时由滑块自己处理，不滚面板
+        w = self.winfo_containing(event.x_root, event.y_root)
+        cur = w
+        while cur is not None:
+            if isinstance(cur, FlatSlider):
+                return
+            if cur is self.r_canvas or cur is self.r_inner:
+                self.r_canvas.yview_scroll(-int(event.delta / 120), "units")
+                return
+            if cur is self.q_canvas or cur is self.q_inner:
+                self.q_canvas.yview_scroll(-int(event.delta / 120), "units")
+                return
+            cur = getattr(cur, "master", None)
 
     def _card(self, parent, title: str) -> tk.Frame:
         wrap = tk.Frame(parent)
@@ -759,15 +804,38 @@ class App(tk.Tk):
     def _build_inspector_cards(self, parent):
         # 1. 相框主题与质感
         c1 = self._card(parent, "相框样式")
+        theme_short = {
+            "classic": "经典白",
+            "dark": "暗夜黑",
+            "warm": "暖相纸",
+            "slate": "冷灰",
+            "blur": "流光模糊",
+        }
         seg_theme = SegmentedBar(
             c1,
-            [(k, v["label"]) for k, v in core.THEMES.items()],
+            [(k, theme_short.get(k, v["label"])) for k, v in core.THEMES.items()],
             self.frame_theme_var,
+            on_change=self._on_theme_change,
+            palette=self.pal,
+        )
+        seg_theme.pack(fill="x", pady=(0, 6))
+        self._segs.append(seg_theme)
+
+        seg_layout = SegmentedBar(
+            c1,
+            [("classic", "左右经典"), ("center", "居中卡片")],
+            self.layout_var,
             on_change=self.schedule_preview,
             palette=self.pal,
         )
-        seg_theme.pack(fill="x", pady=(0, 8))
-        self._segs.append(seg_theme)
+        seg_layout.pack(fill="x", pady=(0, 8))
+        self._segs.append(seg_layout)
+
+        self.blur_slider = FlatSlider(
+            c1, "模糊度", self.blur_var, 0.0, 100.0, step=5.0, fmt="{:.0f}%",
+            default=65.0, on_change=self.schedule_preview, palette=self.pal,
+        )
+        self.blur_slider.pack(fill="x", pady=2)
 
         s_rad = FlatSlider(
             c1, "内圆角", self.radius_var, 0.0, 2.5, step=0.1, fmt="{:.1f}%",
@@ -779,7 +847,7 @@ class App(tk.Tk):
             default=0.0, on_change=self.schedule_preview, palette=self.pal,
         )
         s_shd.pack(fill="x", pady=2)
-        self._sliders.extend([s_rad, s_shd])
+        self._sliders.extend([self.blur_slider, s_rad, s_shd])
 
         # 2. 识别与信息
         c2 = self._card(parent, "机身与参数")
@@ -846,10 +914,25 @@ class App(tk.Tk):
             p.pack(side="left", padx=(0, 5), pady=2)
             self._pills.append(p)
 
-        # 3. 版式比例
-        c3 = self._card(parent, "版式比例")
+        # 3. 版式比例与字体
+        c3 = self._card(parent, "版式与字体")
+        frow = tk.Frame(c3)
+        frow.pack(fill="x", pady=(0, 6))
+        self._themed_groups.append((frow, "card"))
+        flbl = tk.Label(frow, text="字体", width=5, anchor="w", font=(FONT_UI, 9))
+        flbl.pack(side="left")
+        self._themed_groups.append((flbl, "card_muted"))
+        self.font_cb = ttk.Combobox(
+            frow,
+            textvariable=self.font_var,
+            state="readonly",
+            values=[v["label"] for v in core.FONTS.values()],
+        )
+        self.font_cb.pack(side="left", fill="x", expand=True)
+        self.font_cb.bind("<<ComboboxSelected>>", lambda _e: self.schedule_preview())
+
         for label, var, lo, hi, step, fmt, dft in (
-            ("白边", self.border_var, 0.5, 10.0, 0.1, "{:.1f}%", 3.5),
+            ("边距", self.border_var, 0.5, 15.0, 0.1, "{:.1f}%", 3.5),
             ("字号", self.scale_var, 50.0, 200.0, 1.0, "{:.0f}%", 100.0),
             ("标识", self.seal_var, 60.0, 260.0, 1.0, "{:.0f}%", 150.0),
         ):
@@ -882,28 +965,36 @@ class App(tk.Tk):
         self._mk_btn(row, "删除", self.remove_logo, kind="ghost", side="left", padx=(5, 0))
         self._mk_btn(row, "打开目录", self.open_logo_dir, kind="ghost", side="right")
 
-        # 5. 输出设置
-        c5 = self._card(parent, "输出与导出")
+        # 底部留白
+        spacer = tk.Frame(parent, height=12)
+        spacer.pack(fill="x")
+        self._themed_groups.append((spacer, "panel"))
+
+    def _build_export_dock(self, parent):
+        card = tk.Frame(parent, padx=10, pady=9, highlightthickness=1)
+        card.pack(fill="x")
+        self._themed_groups.append((card, "card"))
+
         seg_fmt = SegmentedBar(
-            c5, [("JPEG", "JPEG"), ("PNG", "PNG"), ("WebP", "WebP")],
+            card, [("JPEG", "JPEG"), ("PNG", "PNG"), ("WebP", "WebP")],
             self.fmt_var, on_change=self._on_fmt_change, palette=self.pal,
         )
         seg_fmt.pack(fill="x", pady=(0, 6))
         self._segs.append(seg_fmt)
 
         self.q_slider = FlatSlider(
-            c5, "质量", self.q_var, 60.0, 100.0, step=1.0, fmt="{:.0f}",
+            card, "质量", self.q_var, 60.0, 100.0, step=1.0, fmt="{:.0f}",
             default=92.0, on_change=self.schedule_estimate, palette=self.pal,
         )
         self.q_slider.pack(fill="x", pady=2)
         self._sliders.append(self.q_slider)
 
-        self.est_lbl = tk.Label(c5, text="预计大小：—", anchor="w", font=(FONT_UI, 9))
-        self.est_lbl.pack(fill="x", pady=(4, 6))
+        self.est_lbl = tk.Label(card, text="预计大小：—", anchor="w", font=(FONT_UI, 9))
+        self.est_lbl.pack(fill="x", pady=(3, 5))
         self._themed_groups.append((self.est_lbl, "card_muted"))
 
-        out_row = tk.Frame(c5)
-        out_row.pack(fill="x", pady=(0, 8))
+        out_row = tk.Frame(card)
+        out_row.pack(fill="x", pady=(0, 7))
         self._themed_groups.append((out_row, "card"))
         self.out_disp = tk.Label(out_row, text="输出：默认（原图目录/framed）", anchor="w", font=(FONT_UI, 8))
         self.out_disp.pack(side="left", fill="x", expand=True)
@@ -911,16 +1002,15 @@ class App(tk.Tk):
         self.outdir_var.trace_add("write", lambda *_: self._refresh_outdir_lbl())
         self._mk_btn(out_row, "目录…", self.pick_outdir, kind="ghost", side="right")
 
-        act = tk.Frame(c5)
+        act = tk.Frame(card)
         act.pack(fill="x")
         self._themed_groups.append((act, "card"))
-        self._mk_btn(act, "导出当前", self.export_current, kind="primary", side="left", expand=True, fill="x", padx=(0, 4))
-        self._mk_btn(act, "导出全部", self.export_all, kind="ghost", side="left", expand=True, fill="x", padx=(4, 0))
-
-        # 底部留白
-        spacer = tk.Frame(parent, height=16)
-        spacer.pack(fill="x")
-        self._themed_groups.append((spacer, "panel"))
+        self.btn_export_one = self._mk_btn(
+            act, "导出当前", self.export_current, kind="primary", side="left", expand=True, fill="x", padx=(0, 4)
+        )
+        self.btn_export_all = self._mk_btn(
+            act, "导出全部", self.export_all, kind="ghost", side="left", expand=True, fill="x", padx=(4, 0)
+        )
         self._refresh_outdir_lbl()
 
     # ------------------------------------------------------------- 主题应用
@@ -955,6 +1045,7 @@ class App(tk.Tk):
         self.info_lbl.configure(bg=p["bg"], fg=p["muted"])
 
         self.right_panel.configure(bg=p["panel"])
+        self.export_sep.configure(bg=p["border"])
         self.r_canvas.configure(bg=p["panel"])
         self.r_inner.configure(bg=p["panel"])
 
@@ -1000,21 +1091,28 @@ class App(tk.Tk):
                     activebackground=p["btn_hover"], activeforeground=p["ink"],
                 )
 
-        # ttk 控件样式
+        # ttk 控件样式 & 下拉弹窗色板
+        self.option_add("*TCombobox*Listbox*Background", p["panel"])
+        self.option_add("*TCombobox*Listbox*Foreground", p["ink"])
+        self.option_add("*TCombobox*Listbox*selectBackground", p["highlight_bg"])
+        self.option_add("*TCombobox*Listbox*selectForeground", p["ink"])
         self.style.configure(
             "TCombobox",
             fieldbackground=p["panel"],
             background=p["btn"],
             foreground=p["ink"],
             bordercolor=p["border"],
+            lightcolor=p["border"],
+            darkcolor=p["border"],
             arrowcolor=p["muted"],
             padding=4,
         )
         self.style.map(
             "TCombobox",
-            fieldbackground=[("readonly", p["panel"])],
+            fieldbackground=[("readonly", p["panel"]), ("focus", p["panel"])],
             foreground=[("readonly", p["ink"])],
-            selectbackground=[("readonly", p["highlight_bg"])],
+            bordercolor=[("focus", p["highlight"])],
+            selectbackground=[("readonly", p["panel"])],
             selectforeground=[("readonly", p["ink"])],
         )
         self.style.configure(
@@ -1022,8 +1120,14 @@ class App(tk.Tk):
             fieldbackground=p["panel"],
             foreground=p["ink"],
             bordercolor=p["border"],
+            lightcolor=p["border"],
+            darkcolor=p["border"],
             insertcolor=p["ink"],
             padding=4,
+        )
+        self.style.map(
+            "TEntry",
+            bordercolor=[("focus", p["highlight"])],
         )
         self.style.configure(
             "Vertical.TScrollbar",
@@ -1056,6 +1160,8 @@ class App(tk.Tk):
         self.bind("<Control-o>", lambda _e: self.add_files())
         self.bind("<Control-s>", lambda _e: self.export_current())
         self.bind("<Control-S>", lambda _e: self.export_all())
+        self.bind("<Control-r>", _not_editing(self.reset_layout))
+        self.bind("<Control-d>", _not_editing(self.toggle_ui_mode))
 
     # ------------------------------------------------------------- 队列与文件
     def add_files(self):
@@ -1158,7 +1264,7 @@ class App(tk.Tk):
             sub_txt = self.file_summaries.get(fp)
             if not sub_txt:
                 try:
-                    sub_txt = f"{fp.stat().st_size / 1048576:.1f} MB"
+                    sub_txt = core.format_size(fp.stat().st_size / 1024.0)
                 except Exception:
                     sub_txt = ""
             sub_lbl = tk.Label(info, text=sub_txt, bg=bg, fg=sub_fg, font=(FONT_UI, 8), anchor="w")
@@ -1182,6 +1288,13 @@ class App(tk.Tk):
             self.info_lbl.configure(text=f"读取失败：{self.src_path.name} ({e})")
             return
 
+        self.meta["detected_brand"] = self.meta.get("brand", "unknown")
+
+        if self.auto_brand:
+            self._sync_brand_ui()
+        else:
+            self._apply_brand_override()
+
         # 写入列表副标题摘要
         bname = core.BRANDS.get(self.meta.get("brand", "unknown"), {}).get("name", "")
         model_s = self.model_display()
@@ -1192,11 +1305,6 @@ class App(tk.Tk):
             summary = f"{self.full_img.width}×{self.full_img.height}"
         self.file_summaries[self.src_path] = summary
         self._render_queue_items()
-
-        if self.brand_var.get() in ("自动", ""):
-            self._sync_brand_ui()
-        else:
-            self._apply_brand_override()
 
         if self.auto_model:
             self.model_var.set(self.model_display())
@@ -1212,22 +1320,24 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------- 品牌与参数
     def _sync_brand_ui(self):
-        name = core.BRANDS.get(self.meta.get("brand", "unknown"), {}).get("name") or "自动"
-        self.brand_var.set(name)
+        self.brand_var.set("自动")
 
     def _apply_brand_override(self):
         name = self.brand_var.get()
         if name in ("自动", ""):
-            self._sync_brand_ui()
-            return
-        for k, v in core.BRANDS.items():
-            if v["name"] == name:
-                self.meta["brand"] = k
-                break
+            self.auto_brand = True
+            self.meta["brand"] = self.meta.get("detected_brand", "unknown")
+        else:
+            self.auto_brand = False
+            for k, v in core.BRANDS.items():
+                if v["name"] == name:
+                    self.meta["brand"] = k
+                    break
         self.model_cb.configure(values=self.model_values())
 
     def on_brand_change(self):
         if not self.meta:
+            self.auto_brand = self.brand_var.get() in ("自动", "")
             return
         self._apply_brand_override()
         if self.auto_model:
@@ -1265,14 +1375,41 @@ class App(tk.Tk):
             self.lens_var.set(self.meta.get("lens", ""))
         self.schedule_preview()
 
+    def _sync_blur_slider_state(self):
+        self.blur_slider.set_enabled(self.frame_theme_var.get() == "blur")
+
+    def _on_theme_change(self):
+        th = self.frame_theme_var.get()
+        self._sync_blur_slider_state()
+        # 切到流光模糊时，若仍为平直初始值则自动给出一套悬浮流光推荐参数
+        if th == "blur" and self.radius_var.get() < 0.05 and self.shadow_var.get() < 1.0:
+            if self.border_var.get() <= 4.0:
+                self.border_var.set(8.0)
+            self.radius_var.set(1.4)
+            self.shadow_var.set(65.0)
+            self.layout_var.set("center")
+        self.schedule_preview()
+        self.schedule_estimate()
+
+    def _font_key(self) -> str:
+        cur = self.font_var.get()
+        for k, v in core.FONTS.items():
+            if v["label"] == cur:
+                return k
+        return "default"
+
     def reset_layout(self):
         self.frame_theme_var.set("classic")
+        self.layout_var.set("classic")
+        self.font_var.set(core.FONTS["default"]["label"])
+        self.blur_var.set(65.0)
         self.border_var.set(3.5)
         self.scale_var.set(100.0)
         self.seal_var.set(150.0)
         self.radius_var.set(0.0)
         self.shadow_var.set(0.0)
         self.divider_var.set(False)
+        self._sync_blur_slider_state()
         self.schedule_preview()
         self.schedule_estimate()
 
@@ -1296,6 +1433,9 @@ class App(tk.Tk):
     def options(self) -> core.Options:
         o = core.Options()
         o.theme = self.frame_theme_var.get()
+        o.layout = self.layout_var.get()
+        o.font = self._font_key()
+        o.blur = self.blur_var.get() / 100.0
         o.border = max(0.003, self.border_var.get() / 100.0)
         o.scale = self.scale_var.get() / 100.0
         o.seal_scale = self.seal_var.get() / 100.0
@@ -1337,23 +1477,25 @@ class App(tk.Tk):
 
         if self.preview_base is None:
             p = self.pal
+            self.canvas.configure(cursor="hand2")
             # 空态工作台卡片
-            bw, bh = min(380, cw - 40), min(190, ch - 40)
+            bw, bh = min(400, cw - 40), min(196, ch - 40)
             x0, y0 = (cw - bw) // 2, (ch - bh) // 2
             self.canvas.create_rectangle(
                 x0, y0, x0 + bw, y0 + bh,
                 fill=p["panel"], outline=p["border"], dash=(6, 4), width=1.5,
             )
             self.canvas.create_text(
-                cw // 2, cy := y0 + bh // 2 - 14,
-                text="拖入照片或文件夹到这里", fill=p["ink"], font=(FONT_UI, 11, "bold"),
+                cw // 2, cy := y0 + bh // 2 - 16,
+                text="点击或拖入照片 / 文件夹到这里", fill=p["ink"], font=(FONT_UI, 11, "bold"),
             )
             self.canvas.create_text(
                 cw // 2, cy + 28,
-                text="支持 JPEG · PNG · TIFF · WebP · 全部本地离线处理",
+                text="支持 JPEG · PNG · TIFF · WebP · 拖入 SVG 可绑定品牌标志",
                 fill=p["dim"], font=(FONT_UI, 9),
             )
             return
+        self.canvas.configure(cursor="arrow")
 
         try:
             lg, seal = self.current_logo()
@@ -1410,8 +1552,10 @@ class App(tk.Tk):
             fmt = self.fmt_var.get()
             border = max(0.003, self.border_var.get() / 100.0)
             kb = core.estimate_kb(self.full_img, q, border=border, fmt=fmt)
-            orig_mb = self.src_path.stat().st_size / 1048576
-            self.est_lbl.configure(text=f"预计大小：约 {kb/1024:.1f} MB（原图 {orig_mb:.1f} MB）")
+            orig_kb = self.src_path.stat().st_size / 1024.0
+            self.est_lbl.configure(
+                text=f"预计大小：约 {core.format_size(kb)}（原图 {core.format_size(orig_kb)}）"
+            )
         except Exception:
             self.est_lbl.configure(text="预计大小：—")
 
@@ -1460,15 +1604,18 @@ class App(tk.Tk):
             messagebox.showerror(APP_NAME, f"导出失败：{e}")
 
     def export_all(self):
-        if not self.files:
+        if not self.files or self._exporting:
             return
+        self._exporting = True
+        self.btn_export_one.configure(state="disabled")
+        self.btn_export_all.configure(state="disabled")
         q = int(self.q_var.get())
         fmt = self.fmt_var.get()
         files = list(self.files)
         opts = self.options()
         logo_dir = self.logo_dir
         out_override = self.outdir_var.get().strip()
-        brand_override = self.brand_var.get()
+        brand_override = "" if self.auto_brand else self.brand_var.get()
 
         self.progress.configure(maximum=len(files), value=0)
         self.progress.pack(side="right", padx=(10, 0))
@@ -1511,6 +1658,9 @@ class App(tk.Tk):
                 )
 
             def finish():
+                self._exporting = False
+                self.btn_export_one.configure(state="normal")
+                self.btn_export_all.configure(state="normal")
                 self.progress.pack_forget()
                 msg = f"批量完成 {ok}/{len(files)} 张"
                 self.info_lbl.configure(text=msg + (f" · 目录：{last_dir}" if last_dir else ""))
@@ -1557,14 +1707,17 @@ class App(tk.Tk):
         self.logo_dir.mkdir(parents=True, exist_ok=True)
         self._open_path(self.logo_dir)
 
-    def import_logo(self):
-        p = filedialog.askopenfilename(
-            title="选择品牌标志（建议 SVG 或透明 PNG）",
-            filetypes=[("标志文件", "*.svg *.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")],
-        )
-        if not p:
-            return
-        src = Path(p)
+    def import_logo(self, prefill_path: Path | None = None):
+        if prefill_path is not None:
+            src = Path(prefill_path)
+        else:
+            p = filedialog.askopenfilename(
+                title="选择品牌标志（建议 SVG 或透明 PNG）",
+                filetypes=[("标志文件", "*.svg *.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")],
+            )
+            if not p:
+                return
+            src = Path(p)
         brands = [k for k in core.BRANDS if k != "unknown"]
         pal = self.pal
 
