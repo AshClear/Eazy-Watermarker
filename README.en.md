@@ -19,8 +19,6 @@
 
 <p align="center"><sub>Showcase: Blur backdrop · Centered card · Nikon Z6III · NIKKOR Z 24-120mm f/4 S</sub></p>
 
-![Classic Example](docs/example.png)
-
 > Photos never leave the machine. No brand logos are bundled (trademarks); the app falls back to text wordmarks, and a helper script can fetch them.
 
 ---

@@ -31,8 +31,6 @@
 
 <p align="center"><sub>实拍效果演示：流光模糊底框 · 居中卡片 · Nikon Z6III · NIKKOR Z 24-120mm f/4 S</sub></p>
 
-![经典白框效果示例](docs/example.png)
-
 ---
 
 ## 为什么是 Eazy Watermarker
